@@ -3,7 +3,7 @@
 Production runs **releases**, not every commit. Two workflows share the work:
 
 - **Publish** (`.github/workflows/publish.yml`) runs on every push to `main`. It tests the commit and publishes images tagged with the commit SHA and `edge`, but deploys nothing. Pushes that only change docs, Markdown files, the Postman collection or the license are skipped.
-- **Release** (`.github/workflows/release.yml`) is started by hand. It tests `main` again, builds images with the version built in, creates the Git tag and GitHub Release, and deploys.
+- **Release** (`.github/workflows/release.yml`) is started by hand. It tests `main` again, builds images with the version built in, signs their provenance and SBOMs, creates the Git tag and GitHub Release, and deploys.
 
 ```
 push to main ──→ Publish: tests ─→ images :<sha>, :edge
@@ -11,8 +11,9 @@ push to main ──→ Publish: tests ─→ images :<sha>, :edge
 Release (by hand, version X.Y.Z)
   check: X.Y.Z is new and newer than the last release
   ├─ Backend tests  ─┐
-  ├─ Frontend tests ─┼─→ publish: build with version X.Y.Z, push :X.Y.Z, :X.Y, :X (from 1.0), :latest
-  └─ E2E tests ──────┘     └─→ release: tag vX.Y.Z and GitHub Release with generated notes
+  ├─ Frontend tests ─┼─→ publish: build with version X.Y.Z, push :X.Y.Z, :X.Y, :X (from 1.0), :latest,
+  └─ E2E tests ──────┘     │         then SBOMs and signed provenance and SBOM attestations for both images
+                           └─→ release: tag vX.Y.Z and GitHub Release with generated notes, SBOMs and provenance
                                 └─→ deploy: SSH to the server, which runs beacon-deploy vX.Y.Z
 ```
 
@@ -45,6 +46,16 @@ The release notes are grouped by PR label, as set in `.github/release.yml`: `bre
 8. removes images that have been unused for a week
 
 Releases run one at a time. The repo is public, so **workflow logs are public**. The deploy script prints its steps but never the app's logs.
+
+## Provenance and SBOMs
+
+For each image, the publish job creates:
+
+- an **SBOM** (`beacon-api.spdx.json`, `beacon-web.spdx.json`): every package in the image, from the OS packages to NuGet and npm, made with Syft
+- a signed **provenance attestation**: which workflow, commit and run built the image, signed through GitHub with Sigstore
+- a signed **SBOM attestation**, which ties the SBOM to the image
+
+Both attestations are stored next to the image in GHCR. The SBOMs and the provenance bundles (`beacon-api.intoto.jsonl`, `beacon-web.intoto.jsonl`) are also attached to the GitHub Release. They have to be attached as the release is created, since files can't be added to an immutable release afterwards. Anyone can check an image with `gh attestation verify`; see [self-hosting.md](self-hosting.md#verifying-a-release).
 
 ## Rolling back
 
