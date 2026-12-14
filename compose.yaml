@@ -36,6 +36,8 @@ services:
       - ConnectionStrings__MessagingAppContext=Host=postgres;Database=messaging_app;Username=postgres;Password=${POSTGRES_PASSWORD}
       - JwtSettings__SecretKey=${JWT_SECRET_KEY}
       - EncryptionSettings__SecretKey=${ENCRYPTION_SECRET_KEY}
+      # Caddy serves the API under /api, so that's the path the browser sees for the refresh token cookie
+      - AuthCookieSettings__Path=/api/auth
   web:
     image: ghcr.io/hudsoneicke/beacon-web:${BEACON_VERSION:-latest}
     build: ./Frontend

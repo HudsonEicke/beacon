@@ -4,11 +4,13 @@ using Messaging_App.Data;
 using Microsoft.AspNetCore.Identity;
 using Messaging_App.Services;
 using Microsoft.AspNetCore.RateLimiting;
+using Messaging_App.Filters;
 
 namespace Messaging_App.Controllers;
 
 [ApiController]
 [Route("auth")]
+[RequireRequestedWithHeader]
 public class AuthController : ControllerBase
 {
     private readonly MessagingAppContext db;
@@ -91,7 +93,7 @@ public class AuthController : ControllerBase
             return Conflict(result);
         }
 
-        result = await authService.IssueTokens(newUser);
+        result = await authService.IssueTokens(newUser, HttpContext);
         result.message = "Account successfully created";
 
         return Ok(result);
@@ -139,21 +141,31 @@ public class AuthController : ControllerBase
             await db.SaveChangesAsync();
         }
 
-        result = await authService.IssueTokens(foundUser);
+        result = await authService.IssueTokens(foundUser, HttpContext);
         result.message = "Login successful";
         return Ok(result);
     }
 
     //REFRESH
     [HttpPost("refresh")]
-    public async Task<ActionResult<AuthResult>> Refresh(RefreshRequest refreshRequest)
+    public async Task<ActionResult<AuthResult>> Refresh()
     {
         AuthResult result = new AuthResult();
 
-        RefreshToken ? foundToken = await authService.GetStoredRefreshToken(refreshRequest.refreshToken);
+        string? refreshToken = authService.ReadRefreshTokenCookie(Request);
+
+        if(string.IsNullOrEmpty(refreshToken))
+        {
+            result.success = false;
+            result.message = "Invalid session";
+            return Unauthorized(result);
+        }
+
+        RefreshToken ? foundToken = await authService.GetStoredRefreshToken(refreshToken);
 
         if(foundToken == null)
         {
+            authService.ClearRefreshTokenCookie(HttpContext);
             result.success = false;
             result.message = "Invalid session";
             return Unauthorized(result);
@@ -171,6 +183,7 @@ public class AuthController : ControllerBase
 
             await db.SaveChangesAsync();
 
+            authService.ClearRefreshTokenCookie(HttpContext);
             result.success = false;
             result.message = "Token has been revoked";
             return Unauthorized(result);
@@ -180,6 +193,7 @@ public class AuthController : ControllerBase
         if(foundToken.expiresDate < DateTime.UtcNow)
         {
             await authService.RevokeRefreshToken(foundToken);
+            authService.ClearRefreshTokenCookie(HttpContext);
             result.success = false;
             result.message = "Token has expired";
             return Unauthorized(result);
@@ -189,6 +203,7 @@ public class AuthController : ControllerBase
 
         if(foundUser == null)
         {
+            authService.ClearRefreshTokenCookie(HttpContext);
             result.success = false;
             result.message = "Token for invalid user";
             return Unauthorized(result);
@@ -196,7 +211,7 @@ public class AuthController : ControllerBase
 
         await authService.RevokeRefreshToken(foundToken);
 
-        result = await authService.IssueTokens(foundUser);
+        result = await authService.IssueTokens(foundUser, HttpContext);
         result.message = "New token successfully generated";
 
         return Ok(result);
@@ -204,17 +219,24 @@ public class AuthController : ControllerBase
 
     //LOGOUT
     [HttpPost("logout")]
-    public async Task<ActionResult<AuthResult>> Logout(LogoutRequest logoutRequest)
+    public async Task<ActionResult<AuthResult>> Logout()
     {
         AuthResult result = new AuthResult();
 
-        RefreshToken ? token = await authService.GetStoredRefreshToken(logoutRequest.refreshToken);
+        string? refreshToken = authService.ReadRefreshTokenCookie(Request);
 
-        //revokes old refresh token
-        if(token != null)
+        if(!string.IsNullOrEmpty(refreshToken))
         {
-            await authService.RevokeRefreshToken(token);
+            RefreshToken ? token = await authService.GetStoredRefreshToken(refreshToken);
+
+            //revokes old refresh token
+            if(token != null)
+            {
+                await authService.RevokeRefreshToken(token);
+            }
         }
+
+        authService.ClearRefreshTokenCookie(HttpContext);
 
         result.success = true;
         result.message = "Logout successful";

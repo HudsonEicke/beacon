@@ -245,16 +245,10 @@ public class UserTests : IntegrationTestBase
             newPassword = "NewTest456!"
         };
         HttpResponseMessage updateResponse = await client.SendAsync(CreateRequest(HttpMethod.Put, "/users/me/password", token, updateRequest), TestContext.Current.CancellationToken);
-        AuthResult? updateResult = await updateResponse.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
-
-        RefreshRequest refreshRequest = new RefreshRequest
-        {
-            accessToken = updateResult!.accessToken,
-            refreshToken = updateResult.refreshToken
-        };
+        TestSession updatedSession = await ReadSession(updateResponse);
 
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", refreshRequest, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await PostRefresh(updatedSession.refreshToken);
 
         //assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -337,16 +331,15 @@ public class UserTests : IntegrationTestBase
     public async Task UpdatePassword_RevokesOtherSessions()
     {
         //arrange
-        AuthResult firstSession = await Register("updatepassrevoke");
-        HttpResponseMessage loginResponse = await client.PostAsJsonAsync("/auth/login", new LoginRequest { username = "updatepassrevoke", password = TestPassword }, TestContext.Current.CancellationToken);
-        AuthResult? otherSession = await loginResponse.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
+        TestSession firstSession = await Register("updatepassrevoke");
+        TestSession otherSession = await LoginSession("updatepassrevoke");
 
         //act
         HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Put, "/users/me/password", firstSession.accessToken, new UpdatePasswordRequest { currentPassword = TestPassword, newPassword = "NewTest456!" }), TestContext.Current.CancellationToken);
 
         //assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        HttpResponseMessage refreshResponse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { refreshToken = otherSession!.refreshToken }, TestContext.Current.CancellationToken);
+        HttpResponseMessage refreshResponse = await PostRefresh(otherSession.refreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, refreshResponse.StatusCode);
     }
 

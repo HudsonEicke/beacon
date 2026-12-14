@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Backend.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace Backend.Tests.Integration;
 
@@ -34,7 +35,7 @@ public class AuthTests : IntegrationTestBase
         Assert.NotNull(result);
         Assert.True(result.success);
         Assert.NotEmpty(result.accessToken);
-        Assert.NotEmpty(result.refreshToken);
+        Assert.NotEmpty(GetRefreshToken(response));
     }
 
     [Fact]
@@ -167,7 +168,59 @@ public class AuthTests : IntegrationTestBase
         Assert.NotNull(result);
         Assert.True(result.success);
         Assert.NotEmpty(result.accessToken);
-        Assert.NotEmpty(result.refreshToken);
+        Assert.NotEmpty(GetRefreshToken(response));
+    }
+
+    [Fact]
+    public async Task Login_NeverPutsRefreshTokenInBody()
+    {
+        //arrange
+        await Register("loginnobodytoken");
+
+        //act
+        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/login", new LoginRequest { username = "loginnobodytoken", password = TestPassword }, TestContext.Current.CancellationToken);
+        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("refreshToken", body);
+        Assert.DoesNotContain(GetRefreshToken(response), body);
+    }
+
+    [Fact]
+    public async Task Login_SetsHttpOnlyStrictCookieOnAuthPath()
+    {
+        //arrange
+        await Register("logincookieattrs");
+
+        //act
+        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/login", new LoginRequest { username = "logincookieattrs", password = TestPassword }, TestContext.Current.CancellationToken);
+        SetCookieHeaderValue? cookie = FindRefreshCookie(response);
+
+        //assert
+        Assert.NotNull(cookie);
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Strict, cookie.SameSite);
+        Assert.Equal("/auth", cookie.Path.Value);
+        Assert.False(cookie.Secure);
+        Assert.NotNull(cookie.Expires);
+        Assert.InRange(cookie.Expires.Value, DateTimeOffset.UtcNow.AddDays(7).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(7).AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task Login_OverHttps_SetsSecureCookie()
+    {
+        //arrange
+        await Register("logincookiesecure");
+        HttpClient httpsClient = CreateClient("https://localhost");
+
+        //act
+        HttpResponseMessage response = await httpsClient.PostAsJsonAsync("/auth/login", new LoginRequest { username = "logincookiesecure", password = TestPassword }, TestContext.Current.CancellationToken);
+        SetCookieHeaderValue? cookie = FindRefreshCookie(response);
+
+        //assert
+        Assert.NotNull(cookie);
+        Assert.True(cookie.Secure);
     }
 
     [Fact]
@@ -214,70 +267,97 @@ public class AuthTests : IntegrationTestBase
 
     //REFRESH
     [Fact]
-    public async Task Refresh_WithValidToken_ReturnsNewTokens()
+    public async Task Refresh_WithValidCookie_ReturnsNewAccessTokenAndRotatesCookie()
     {
         //arrange
-        RegisterRequest registerRequest = new RegisterRequest
-        {
-            username = "refreshtest",
-            email = "refreshtest@email.com",
-            password = "Test123!"
-        };
-        HttpResponseMessage registerResponse = await client.PostAsJsonAsync("/auth/register", registerRequest, TestContext.Current.CancellationToken);
-        AuthResult? registerResult = await registerResponse.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
-
-        RefreshRequest refreshRequest = new RefreshRequest
-        {
-            accessToken = registerResult!.accessToken,
-            refreshToken = registerResult.refreshToken
-        };
+        TestSession session = await Register("refreshtest");
 
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", refreshRequest, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await PostRefresh(session.refreshToken);
         AuthResult? result = await response.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
 
         //assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(result);
         Assert.NotEmpty(result.accessToken);
-        Assert.NotEmpty(result.refreshToken);
-        Assert.NotEqual(registerResult.refreshToken, result.refreshToken);
+        Assert.NotEqual(session.refreshToken, GetRefreshToken(response));
     }
 
     [Fact]
-    public async Task Refresh_WithInvalidToken_ReturnsUnauthorized()
+    public async Task Refresh_WithoutCookie_ReturnsUnauthorized()
     {
-        //arrange
-        RefreshRequest refreshRequest = new RefreshRequest
-        {
-            accessToken = "invalid",
-            refreshToken = "invalid"
-        };
-
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", refreshRequest, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await client.PostAsync("/auth/refresh", null, TestContext.Current.CancellationToken);
 
         //assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    //LOGOUT
+    [Fact]
+    public async Task Refresh_WithInvalidToken_ReturnsUnauthorizedAndClearsCookie()
+    {
+        //act
+        HttpResponseMessage response = await PostRefresh("invalid");
+        SetCookieHeaderValue? cookie = FindRefreshCookie(response);
+
+        //assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotNull(cookie);
+        Assert.True(cookie.Expires < DateTimeOffset.UtcNow);
+    }
+
+    [Theory]
+    [InlineData("/auth/refresh")]
+    [InlineData("/auth/logout")]
+    public async Task CookieEndpoint_WithoutRequestedWithHeader_ReturnsBadRequestAndKeepsSession(string url)
+    {
+        //arrange
+        TestSession session = await Register(url.EndsWith("refresh") ? "csrfrefresh" : "csrflogout");
+        HttpClient clientWithoutHeader = CreateClient(sendRequestedWithHeader: false);
+
+        //act
+        HttpResponseMessage response = await clientWithoutHeader.SendAsync(CreateCookieRequest(url, session.refreshToken), TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(FindRefreshCookie(response));
+        HttpResponseMessage refreshResponse = await PostRefresh(session.refreshToken);
+        Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithoutRequestedWithHeader_ReturnsBadRequest()
+    {
+        //arrange
+        await Register("csrflogin");
+        HttpClient clientWithoutHeader = CreateClient(sendRequestedWithHeader: false);
+
+        //act
+        HttpResponseMessage response = await clientWithoutHeader.PostAsJsonAsync("/auth/login", new LoginRequest { username = "csrflogin", password = TestPassword }, TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(FindRefreshCookie(response));
+    }
+
     [Fact]
     public async Task Refresh_WithReusedToken_RevokesEverySession()
     {
         //arrange: two sessions, and the first one's refresh token is used once
-        AuthResult firstSession = await Register("reusetoken");
-        string secondSessionRefreshToken = (await LoginAndGetResult("reusetoken")).refreshToken;
-        AuthResult rotated = await RefreshAndGetResult(firstSession);
+        TestSession firstSession = await Register("reusetoken");
+        TestSession secondSession = await LoginSession("reusetoken");
+        HttpResponseMessage rotateResponse = await PostRefresh(firstSession.refreshToken);
+        await AssertSuccess(rotateResponse);
+        string rotatedRefreshToken = GetRefreshToken(rotateResponse);
 
         //act: the replaced token is used again, as a thief holding a copy would
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { accessToken = firstSession.accessToken, refreshToken = firstSession.refreshToken }, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await PostRefresh(firstSession.refreshToken);
 
         //assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        HttpResponseMessage rotatedResponse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { accessToken = rotated.accessToken, refreshToken = rotated.refreshToken }, TestContext.Current.CancellationToken);
+        HttpResponseMessage rotatedResponse = await PostRefresh(rotatedRefreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, rotatedResponse.StatusCode);
-        HttpResponseMessage secondSessionResponse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { refreshToken = secondSessionRefreshToken }, TestContext.Current.CancellationToken);
+        HttpResponseMessage secondSessionResponse = await PostRefresh(secondSession.refreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, secondSessionResponse.StatusCode);
     }
 
@@ -285,12 +365,12 @@ public class AuthTests : IntegrationTestBase
     public async Task Refresh_WithExpiredToken_ReturnsUnauthorized()
     {
         //arrange
-        AuthResult session = await Register("expiredtoken");
+        TestSession session = await Register("expiredtoken");
         string hashedToken = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(session.refreshToken)));
         await WithDatabase(async db => await db.RefreshTokens.Where(token => token.token == hashedToken).ExecuteUpdateAsync(setters => setters.SetProperty(token => token.expiresDate, DateTimeOffset.UtcNow.AddMinutes(-1)), TestContext.Current.CancellationToken));
 
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { accessToken = session.accessToken, refreshToken = session.refreshToken }, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await PostRefresh(session.refreshToken);
         AuthResult? result = await response.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
 
         //assert
@@ -298,42 +378,29 @@ public class AuthTests : IntegrationTestBase
         Assert.Equal("Token has expired", result?.message);
     }
 
-    private async Task<AuthResult> LoginAndGetResult(string username)
+    //LOGOUT
+    [Fact]
+    public async Task Logout_WithValidCookie_ReturnsOkAndClearsCookie()
     {
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/login", new LoginRequest { username = username, password = TestPassword }, TestContext.Current.CancellationToken);
-        await AssertSuccess(response);
+        //arrange
+        TestSession session = await Register("logouttest");
 
-        return (await response.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken))!;
-    }
+        //act
+        HttpResponseMessage response = await PostLogout(session.refreshToken);
+        SetCookieHeaderValue? cookie = FindRefreshCookie(response);
 
-    private async Task<AuthResult> RefreshAndGetResult(AuthResult session)
-    {
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest { accessToken = session.accessToken, refreshToken = session.refreshToken }, TestContext.Current.CancellationToken);
-        await AssertSuccess(response);
-
-        return (await response.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken))!;
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(cookie);
+        Assert.Equal("/auth", cookie.Path.Value);
+        Assert.True(cookie.Expires < DateTimeOffset.UtcNow);
     }
 
     [Fact]
-    public async Task Logout_WithValidToken_ReturnsOk()
+    public async Task Logout_WithoutCookie_ReturnsOk()
     {
-        //arrange
-        RegisterRequest registerRequest = new RegisterRequest
-        {
-            username = "logouttest",
-            email = "logouttest@email.com",
-            password = "Test123!"
-        };
-        HttpResponseMessage registerResponse = await client.PostAsJsonAsync("/auth/register", registerRequest, TestContext.Current.CancellationToken);
-        AuthResult? registerResult = await registerResponse.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
-
-        LogoutRequest logoutRequest = new LogoutRequest
-        {
-            refreshToken = registerResult!.refreshToken
-        };
-
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/logout", logoutRequest, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await client.PostAsync("/auth/logout", null, TestContext.Current.CancellationToken);
 
         //assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -343,25 +410,11 @@ public class AuthTests : IntegrationTestBase
     public async Task Logout_ThenRefresh_ReturnsUnauthorized()
     {
         //arrange
-        RegisterRequest registerRequest = new RegisterRequest
-        {
-            username = "logoutrefreshtest",
-            email = "logoutrefreshtest@email.com",
-            password = "Test123!"
-        };
-        HttpResponseMessage registerResponse = await client.PostAsJsonAsync("/auth/register", registerRequest, TestContext.Current.CancellationToken);
-        AuthResult? registerResult = await registerResponse.Content.ReadFromJsonAsync<AuthResult>(TestContext.Current.CancellationToken);
-
-        await client.PostAsJsonAsync("/auth/logout", new LogoutRequest { refreshToken = registerResult!.refreshToken }, TestContext.Current.CancellationToken);
-
-        RefreshRequest refreshRequest = new RefreshRequest
-        {
-            accessToken = registerResult.accessToken,
-            refreshToken = registerResult.refreshToken
-        };
+        TestSession session = await Register("logoutrefreshtest");
+        await AssertSuccess(await PostLogout(session.refreshToken));
 
         //act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/refresh", refreshRequest, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await PostRefresh(session.refreshToken);
 
         //assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
