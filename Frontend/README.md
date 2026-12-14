@@ -53,6 +53,14 @@ Frontend/
 
 Tests sit next to the file they test (`messageTime.ts` → `messageTime.test.ts`).
 
+## Security headers
+
+In production, the `Caddyfile` adds security headers to every response, including a Content-Security-Policy that only allows Beacon's own scripts, styles, fonts and API, and images from `https:` addresses. If you add something that loads from elsewhere, such as an embed, or uses the camera or microphone, update the `Content-Security-Policy` and `Permissions-Policy` there.
+
+The E2E tests fail on any Content-Security-Policy violation, so they catch a change that the policy would block. The dev server (`npm run dev`) doesn't send these headers, so check such changes with the E2E stack.
+
+The policy doesn't allow `eval`, so Zod is set to `jitless` in `src/lib/zodConfig.ts`.
+
 ## Adding shadcn components
 
 `npx shadcn add <component>` writes to `Frontend/@/components/ui/` instead of `src/components/ui/`, and imports `cn` from `'cn'`. After adding a component, move the file into `src/components/ui/` and change the import to `@/lib/utils`.

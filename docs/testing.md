@@ -131,6 +131,7 @@ Keep the image tag the same as the `@playwright/test` version in `E2E/package-lo
 - `createUser` registers a user through the API. `openAs` opens a separate browser for that user, already logged in, and waits until the chat hub is connected. Use one `openAs` per user when testing live updates.
 - Do setup that isn't what the test is about through the API (`support/api.ts`). Do the steps under test in the browser.
 - Find elements by role and accessible name (`getByRole`, `getByLabel`). If an element has no accessible name, add an `aria-label` to the component.
+- A test fails if the Content-Security-Policy blocks anything in any of its pages. The failure lists what was blocked. Fix the code, or change the policy in `Frontend/Caddyfile` if the new content is meant to be allowed.
 
 ### In CI
 
