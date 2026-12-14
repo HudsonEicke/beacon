@@ -1,5 +1,7 @@
 # Beacon
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/HudsonEicke/beacon/badge)](https://scorecard.dev/viewer/?uri=github.com/HudsonEicke/beacon)
+
 A real-time chat app you can run yourself. Beacon has servers with text channels, direct and group messages, friends, presence and typing indicators. The goal is messaging that doesn't depend on one company: anyone can host their own instance.
 
 The main instance runs at [beaconchat.org](https://beaconchat.org).

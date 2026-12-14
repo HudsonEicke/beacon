@@ -1,12 +1,12 @@
 # Testing
 
-How to run the tests for each layer of the stack, and how to run all of them before opening a pull request. Each layer has its own CI workflow, and a workflow only runs when a pull request changes files it covers.
+How to run the tests for each layer of the stack, and how to run all of them before opening a pull request. On a pull request, the **CI** workflow runs each layer's tests when the pull request changes files they cover (see [section 4](#4-running-everything)).
 
-| Layer | Folder | Tools | Needs | CI workflow |
+| Layer | Folder | Tools | Needs | CI job |
 | --- | --- | --- | --- | --- |
-| Backend | `Backend.Tests/` | xUnit v3, Testcontainers | .NET 10 SDK, Docker for the integration tests | `Backend / test` |
-| Frontend | `Frontend/` | Vitest, React Testing Library, MSW | Node 24 | `Frontend / build` |
-| End-to-end | `E2E/` | Playwright (Chromium, Firefox, WebKit) | Node 24, Docker, port 80 free | `E2E / test` |
+| Backend | `Backend.Tests/` | xUnit v3, Testcontainers | .NET 10 SDK, Docker for the integration tests | `CI / backend / test` |
+| Frontend | `Frontend/` | Vitest, React Testing Library, MSW | Node 24 | `CI / frontend / build` |
+| End-to-end | `E2E/` | Playwright (Chromium, Firefox, WebKit) | Node 24, Docker, port 80 free | `CI / e2e / test` |
 
 ## 1. Backend
 
@@ -155,7 +155,19 @@ docker compose -f compose.yaml -f E2E/compose.e2e.yaml down --volumes
 
 The backend integration tests and the E2E stack can run at the same time. Testcontainers gives its database a random port, so it doesn't clash with the E2E stack.
 
-On a pull request, CI runs the three workflows in parallel. A change to the backend, frontend or database also runs the E2E workflow, since the end-to-end tests cover all of them.
+On a pull request, the **CI** workflow (`.github/workflows/ci.yml`) checks which files the pull request changes, then runs the jobs that cover them in parallel:
+
+| Job | Runs when the pull request changes |
+| --- | --- |
+| `backend` | `Backend/`, `Backend.Tests/`, `Messaging_App.sln` or `global.json` |
+| `frontend` | `Frontend/` |
+| `e2e` | `Backend/`, `Frontend/`, `E2E/` or `compose.yaml`, since the end-to-end tests cover all of them |
+
+A change to any workflow runs all three. A pull request that changes none of these, such as one that only touches docs, runs no tests.
+
+The last job, **CI passed**, always runs. It fails if any job failed or was cancelled, and passes if the rest passed or were skipped. It's the only check branch protection requires, so a pull request can't be merged until it passes. The test workflows can't be required themselves: they don't run on every pull request, and GitHub would wait forever for a required check that never runs.
+
+The same test workflows also run on every push to `main` (Publish) and before every release (Release). See [deployment.md](deployment.md).
 
 ## 5. Troubleshooting
 

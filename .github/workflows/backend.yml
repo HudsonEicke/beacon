@@ -2,14 +2,6 @@ name: Backend
 
 on:
   workflow_call:
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - "Backend/**"
-      - "Backend.Tests/**"
-      - "Messaging_App.sln"
-      - "global.json"
-      - ".github/workflows/backend.yml"
 
 permissions:
   contents: read
