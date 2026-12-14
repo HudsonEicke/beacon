@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <InformationalVersion>dev</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -42,6 +44,7 @@
     <Using Include="Messaging_App.Models.DTOs.Invites" />
     <Using Include="Messaging_App.Models.DTOs.Conversations" />
     <Using Include="Messaging_App.Models.DTOs.Friends" />
+    <Using Include="Messaging_App.Models.DTOs.Versions" />
   </ItemGroup>
 
 </Project>

@@ -180,7 +180,7 @@ sudo rm -rf /tmp/restore
 
 On a fresh volume, Postgres creates an empty `messaging_app` database on first start. `dropdb` and `createdb` make sure it's blank before the restore. Start only `postgres` here, not the API: the API runs the migrations when it starts, and the tables it would create would collide with the restore. The dump includes the `schemaversions` table, so after the restore the API knows which migrations have already run.
 
-**8. Start everything** from the prebuilt images. This runs `latest`, the newest build of `main`, until step 10 puts the server back on the deployed commit.
+**8. Start everything** from the prebuilt images. This runs `latest`, the newest release, until step 10 puts the server back on the deployed release.
 
 ```sh
 sudo docker compose pull
@@ -208,7 +208,7 @@ In `backup.env`, set `BEACON_DIR` and, if you use one, `HEALTHCHECK_URL`. The jo
 
 **10. Turn deploys back on.** Follow the [server setup in deployment.md](deployment.md#server) to install `beacon-deploy` and create the `deploy` user with a new key. Then, in the `production` environment on GitHub, update `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `DEPLOY_HOST` for the new server ([GitHub setup](deployment.md#github)). Do this step after step 9, because each deploy runs the backup first.
 
-To check it, open the newest Deploy run in the Actions tab and choose **Re-run jobs → deploy**. It should pass, and the server is then on that commit instead of `latest`.
+To check it, open the newest Release run in the Actions tab and choose **Re-run jobs → deploy**. It should pass, and the server is then on that release instead of `latest`.
 
 ## 6. Troubleshooting
 

@@ -4,9 +4,9 @@ Beacon is a messaging app, so people trust it with private conversations. If you
 
 ## Supported versions
 
-Beacon doesn't have versioned releases yet. Until it does, only the latest commit on `main` gets security fixes. That's what [beaconchat.org](https://beaconchat.org) runs.
+Only the [latest release](https://github.com/HudsonEicke/beacon/releases/latest) gets security fixes. That's what [beaconchat.org](https://beaconchat.org) runs. If you run your own instance, update to it promptly.
 
-Once releases start, only the latest release will get security fixes. If you run your own instance, update to it promptly.
+Fixes ship in a new release. Older versions don't get backported fixes.
 
 ## Reporting a vulnerability
 

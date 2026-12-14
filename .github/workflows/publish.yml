@@ -1,4 +1,4 @@
-name: Deploy
+name: Publish
 
 on:
   push:
@@ -13,10 +13,10 @@ on:
 permissions:
   contents: read
 
-# runs one at a time in push order, so an older commit can never finish deploying after a newer one;
+# runs one at a time in push order, so an older commit can never move :edge after a newer one;
 # a run waiting here is replaced by a newer push, which already includes its changes
 concurrency:
-  group: deploy
+  group: publish
   cancel-in-progress: false
 
 jobs:
@@ -29,6 +29,7 @@ jobs:
   e2e:
     uses: ./.github/workflows/e2e.yml
 
+  # images of main for testing; only the Release workflow moves :latest and deploys
   publish:
     needs: [ backend, frontend, e2e ]
     runs-on: ubuntu-latest
@@ -54,49 +55,17 @@ jobs:
 
     # only api and web: postgres is a public image this repo doesn't publish
     - name: Build images
-      run: docker compose build api web
+      run: APP_VERSION="edge-${GITHUB_SHA::12}" docker compose build api web
 
     - name: Push images
       run: |
         docker compose push api web
         for service in api web; do
           image="ghcr.io/hudsoneicke/beacon-$service"
-          docker tag "$image:$BEACON_VERSION" "$image:latest"
-          docker push "$image:latest"
+          docker tag "$image:$BEACON_VERSION" "$image:edge"
+          docker push "$image:edge"
         done
 
     - name: Log out
       if: always()
       run: docker logout ghcr.io
-
-  deploy:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    environment:
-      name: production
-      url: https://beaconchat.org
-
-    steps:
-    # the key can only run beacon-deploy on the server, which only accepts commits that are on main
-    - name: Set up SSH
-      env:
-        DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-      run: |
-        install -d -m 700 ~/.ssh
-        install -m 600 /dev/null ~/.ssh/deploy_key
-        printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-        printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-
-    - name: Deploy
-      env:
-        DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-      run: |
-        ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
-          "deploy@$DEPLOY_HOST" "$GITHUB_SHA"
-
-    - name: Remove SSH key
-      if: always()
-      run: rm -f ~/.ssh/deploy_key

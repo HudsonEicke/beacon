@@ -5,7 +5,8 @@ WORKDIR /src
 COPY ./Messaging_App.csproj ./
 RUN dotnet restore
 COPY . ./
-RUN dotnet publish -c Release -o /app/publish --no-restore /p:UseAppHost=false
+ARG APP_VERSION=dev
+RUN dotnet publish -c Release -o /app/publish --no-restore /p:UseAppHost=false "/p:InformationalVersion=$APP_VERSION"
 
 #asp.net runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

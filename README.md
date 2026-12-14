@@ -44,7 +44,7 @@ Open http://localhost. To work on one part with hot reload instead, see the READ
 
 - [Testing](docs/testing.md): how to run and write the backend, frontend and end-to-end tests
 - [Database migrations](docs/database-migrations.md): how to change the schema
-- [Deployment](docs/deployment.md): the CD pipeline, rollbacks and server setup
+- [Deployment](docs/deployment.md): making a release, rollbacks and server setup
 - [Backups](docs/backups.md): the nightly backup and how to restore
 - [SSH keys](docs/ssh-keys.md): giving a computer access to the server
 - [Self-hosting](docs/self-hosting.md): server requirements, hardening, and installing by hand until the installer is ready
