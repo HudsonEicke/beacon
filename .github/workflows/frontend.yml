@@ -2,11 +2,6 @@ name: Frontend
 
 on:
   workflow_call:
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - "Frontend/**"
-      - ".github/workflows/frontend.yml"
 
 permissions:
   contents: read
