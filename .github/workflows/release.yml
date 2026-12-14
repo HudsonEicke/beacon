@@ -80,9 +80,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    # id-token and attestations: write sign the provenance and SBOM attestations
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
     env:
       VERSION: ${{ needs.check.outputs.version }}
@@ -119,6 +122,88 @@ jobs:
           done
         done
 
+    # the exact images that were pushed, by digest, for the SBOMs and attestations
+    - name: Get image digests
+      id: digests
+      run: |
+        for service in api web; do
+          image="$(docker image inspect --format '{{index .RepoDigests 0}}' "ghcr.io/hudsoneicke/beacon-$service:$VERSION")"
+          echo "$service=${image#*@}" >> "$GITHUB_OUTPUT"
+        done
+
+    - name: Create the API image's SBOM
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        image: ghcr.io/hudsoneicke/beacon-api@${{ steps.digests.outputs.api }}
+        format: spdx-json
+        output-file: release-files/beacon-api.spdx.json
+        upload-artifact: false
+        upload-release-assets: false
+
+    - name: Create the web image's SBOM
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        image: ghcr.io/hudsoneicke/beacon-web@${{ steps.digests.outputs.web }}
+        format: spdx-json
+        output-file: release-files/beacon-web.spdx.json
+        upload-artifact: false
+        upload-release-assets: false
+
+    # signed SLSA build provenance: which workflow, commit and run built each image. Stored next to the image in GHCR,
+    # where gh attestation verify finds it; storage records only work for organization-owned repos
+    - name: Attest the API image's provenance
+      id: api-provenance
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ghcr.io/hudsoneicke/beacon-api
+        subject-digest: ${{ steps.digests.outputs.api }}
+        push-to-registry: true
+        create-storage-record: false
+
+    - name: Attest the web image's provenance
+      id: web-provenance
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ghcr.io/hudsoneicke/beacon-web
+        subject-digest: ${{ steps.digests.outputs.web }}
+        push-to-registry: true
+        create-storage-record: false
+
+    - name: Attest the API image's SBOM
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ghcr.io/hudsoneicke/beacon-api
+        subject-digest: ${{ steps.digests.outputs.api }}
+        sbom-path: release-files/beacon-api.spdx.json
+        push-to-registry: true
+        create-storage-record: false
+
+    - name: Attest the web image's SBOM
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ghcr.io/hudsoneicke/beacon-web
+        subject-digest: ${{ steps.digests.outputs.web }}
+        sbom-path: release-files/beacon-web.spdx.json
+        push-to-registry: true
+        create-storage-record: false
+
+    - name: Collect the provenance bundles
+      env:
+        API_PROVENANCE: ${{ steps.api-provenance.outputs.bundle-path }}
+        WEB_PROVENANCE: ${{ steps.web-provenance.outputs.bundle-path }}
+      run: |
+        cp "$API_PROVENANCE" release-files/beacon-api.intoto.jsonl
+        cp "$WEB_PROVENANCE" release-files/beacon-web.intoto.jsonl
+
+    # for the release job, which attaches them to the GitHub Release
+    - name: Upload the release files
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-files
+        path: release-files/
+        if-no-files-found: error
+        retention-days: 7
+
     - name: Log out
       if: always()
       run: docker logout ghcr.io
@@ -133,12 +218,19 @@ jobs:
       contents: write
 
     steps:
-    # creates the tag on the commit that was tested and built; notes come from merged PRs, grouped by .github/release.yml
+    - name: Download the release files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-files
+        path: release-files
+
+    # creates the tag on the commit that was tested and built; notes come from merged PRs, grouped by .github/release.yml.
+    # The files are attached as the release is created, since an immutable release can't get files added later
     - name: Create the GitHub Release
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         VERSION: ${{ needs.check.outputs.version }}
-      run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes --latest
+      run: gh release create "v$VERSION" release-files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes --latest
 
   deploy:
     needs: [ check, release ]

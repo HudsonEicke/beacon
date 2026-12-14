@@ -198,6 +198,17 @@ Database changes are applied automatically when the API starts.
 
 To hear about new releases, including security fixes, watch the repo with **Watch → Custom → Releases**.
 
+### Verifying a release
+
+From 0.2.1, every release image comes with a signed provenance attestation, which proves it was built by this repo's Release workflow from the release's commit, and wasn't changed in the registry since. To check an image before updating, with the [GitHub CLI](https://cli.github.com) logged in to any GitHub account (`gh auth login`):
+
+```sh
+gh attestation verify oci://ghcr.io/hudsoneicke/beacon-api:0.2.1 --repo HudsonEicke/beacon
+gh attestation verify oci://ghcr.io/hudsoneicke/beacon-web:0.2.1 --repo HudsonEicke/beacon
+```
+
+Each release page also lists every package in each image, in `beacon-api.spdx.json` and `beacon-web.spdx.json`. When a vulnerability is announced in a package, search them to see whether your version includes it.
+
 ## 7. After installing
 
 - [ ] Open `https://<your domain>`, register an account, and send a message
