@@ -11,8 +11,8 @@ push to main ──→ Publish: tests ─→ images :<sha>, :edge
 Release (by hand, version X.Y.Z)
   check: X.Y.Z is new and newer than the last release
   ├─ Backend tests  ─┐
-  ├─ Frontend tests ─┼─→ publish: build with version X.Y.Z, push :X.Y.Z, :X.Y, :X (from 1.0), :latest,
-  └─ E2E tests ──────┘     │         then SBOMs and signed provenance and SBOM attestations for both images
+  ├─ Frontend tests ─┼─→ publish: build with version X.Y.Z, push :X.Y.Z, make SBOMs and signed provenance
+  └─ E2E tests ──────┘     │         and SBOM attestations, then move :X.Y, :X (from 1.0) and :latest
                            └─→ release: tag vX.Y.Z and GitHub Release with generated notes, SBOMs and provenance
                                 └─→ deploy: SSH to the server, which runs beacon-deploy vX.Y.Z
 ```
@@ -68,7 +68,8 @@ After 0.2.0, don't roll back further than 0.1.2: older versions can't read messa
 ## When a release fails
 
 - **At "check":** the version was already released, isn't newer than the last release, or isn't in `X.Y.Z` form. Run it again with a valid version.
-- **Tests or publish:** nothing was tagged or deployed. Fix `main` and run the release again with the same version.
+- **Tests:** nothing was pushed, tagged or deployed. Fix `main` and run the release again with the same version.
+- **Publish:** nothing was tagged or deployed, and `latest` didn't move, but the `X.Y.Z` images may already be in GHCR. Fix the cause and run the release again with the same version. Its `X.Y.Z` images are rebuilt and replaced, which is fine since that version was never released.
 - **Deploy, before "Starting":** the release exists but production didn't change. Fix the cause and re-run the deploy job.
 - **Health or version check failed:** the new version is running but not healthy, or an old image is still running. On the server, check `sudo docker compose logs api`, then fix forward with a new release or roll back.
 
