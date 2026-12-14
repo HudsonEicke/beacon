@@ -204,3 +204,18 @@ To hear about new releases, including security fixes, watch the repo with **Watc
 - [ ] Set up the **nightly backup** of the database (and the file volume, once you use local storage), with at least one copy kept off the server. [backups.md](backups.md) covers `deploy/backup.sh`, which uploads each dump to an rclone remote. Use an rclone crypt remote so the dumps are encrypted.
 - [ ] Test **restoring** a backup once, so you know it works ([backups.md section 3](backups.md#3-test-a-restore))
 - [ ] **Updating:** the installer will come with an update command. Until then, follow the steps at the end of section 6.
+
+## 8. Message encryption
+
+Beacon encrypts the text of every message, in server channels, DMs and group chats, before storing it in the database. Someone who gets a copy of the database or a backup can't read messages without `ENCRYPTION_SECRET_KEY`, and can't change or move a message without it being detected. This isn't end-to-end encryption: the server decrypts messages to send them to the people in the conversation.
+
+**Not encrypted:** usernames, display names, server and channel names, profile picture and icon addresses, and when each message was sent and by whom.
+
+**The key:**
+
+- Losing `ENCRYPTION_SECRET_KEY` means losing every message. Keep it in your password manager with your other secrets.
+- Changing it isn't supported yet. Messages stored under the old key show as "This message couldn't be decrypted."
+
+**Format:** messages are stored with AES-256-GCM since 0.2.0. Messages stored with AES-CBC by older versions are re-encrypted automatically the first time 0.2.0 or later starts, and the API logs how many it converted. Older backups stay readable, since Beacon still reads the AES-CBC format.
+
+**Rolling back:** after running 0.2.0 or later, don't go back further than 0.1.2. Older versions can't read the new format, so every channel with a new message would fail to load.

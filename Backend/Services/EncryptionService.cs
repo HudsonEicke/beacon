@@ -9,8 +9,8 @@ public class EncryptionService
 {
     public const string UNREADABLE_MESSAGE_TEXT = "This message couldn't be decrypted.";
 
-    // AES-GCM values start with this; the older AES-CBC values are plain base64, which never contains a colon
-    private const string GCM_PREFIX = "v2:";
+    // AES-GCM values start with this; AES-CBC values, written before 0.2.0, are plain base64, which never contains a colon
+    public const string GCM_PREFIX = "v2:";
     private const int GCM_NONCE_SIZE = 12;
     private const int GCM_TAG_SIZE = 16;
     private const int CBC_IV_SIZE = 16;
@@ -39,28 +39,7 @@ public class EncryptionService
         return $"conversation:{conversationId}:sender:{senderId}";
     }
 
-    public string Encrypt(string plainText)
-    {
-        byte[] cipherBytes;
-        byte[] iv;
-
-        using(Aes aes = Aes.Create())
-        {
-            aes.Key = cbcKey;
-            aes.GenerateIV();
-            iv = aes.IV;
-
-            cipherBytes = aes.EncryptCbc(Encoding.UTF8.GetBytes(plainText), iv);
-        }
-
-        byte[] result = new byte[iv.Length + cipherBytes.Length];
-        iv.CopyTo(result, 0);
-        cipherBytes.CopyTo(result, iv.Length);
-
-        return Convert.ToBase64String(result);
-    }
-
-    internal string EncryptGcm(string plainText, string context)
+    public string Encrypt(string plainText, string context)
     {
         byte[] plainBytes = Encoding.UTF8.GetBytes(plainText);
         byte[] payload = new byte[GCM_NONCE_SIZE + plainBytes.Length + GCM_TAG_SIZE];
@@ -82,19 +61,26 @@ public class EncryptionService
     // instead of failing the whole message list
     public string Decrypt(string storedText, string context)
     {
+        if(TryDecrypt(storedText, context, out string plainText))
+        {
+            return plainText;
+        }
+
+        logger.LogWarning("Couldn't decrypt a message ({Context})", context);
+        return UNREADABLE_MESSAGE_TEXT;
+    }
+
+    public bool TryDecrypt(string storedText, string context, out string plainText)
+    {
         try
         {
-            if(storedText.StartsWith(GCM_PREFIX, StringComparison.Ordinal))
-            {
-                return DecryptGcm(storedText.Substring(GCM_PREFIX.Length), context);
-            }
-
-            return DecryptCbc(storedText);
+            plainText = storedText.StartsWith(GCM_PREFIX, StringComparison.Ordinal) ? DecryptGcm(storedText.Substring(GCM_PREFIX.Length), context) : DecryptCbc(storedText);
+            return true;
         }
         catch(Exception exception) when(exception is CryptographicException or FormatException)
         {
-            logger.LogWarning("Couldn't decrypt a message ({Context}): {Error}", context, exception.Message);
-            return UNREADABLE_MESSAGE_TEXT;
+            plainText = string.Empty;
+            return false;
         }
     }
 
@@ -121,6 +107,7 @@ public class EncryptionService
         return Encoding.UTF8.GetString(plainBytes);
     }
 
+    // only reads: AES-CBC values are re-encrypted with AES-GCM by MessageReEncryptionService
     private string DecryptCbc(string encodedPayload)
     {
         byte[] payload = Convert.FromBase64String(encodedPayload);

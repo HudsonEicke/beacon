@@ -58,7 +58,7 @@ public class MessageController : ModifiedControllerBase
         }
 
         //encrypts the message before storing in database
-        foundMessage.messageText = encryptionService.Encrypt(editMessageRequest.messageText);
+        foundMessage.messageText = encryptionService.Encrypt(editMessageRequest.messageText, EncryptionService.ChannelMessageContext(foundMessage.channelID, foundMessage.sender));
         foundMessage.edited = true;
 
         await db.SaveChangesAsync();

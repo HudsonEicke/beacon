@@ -58,7 +58,7 @@ public class ConversationMessageController : ModifiedControllerBase
         }
 
         //encrypts the message before storing in database
-        foundMessage.messageText = encryptionService.Encrypt(editMessageRequest.messageText);
+        foundMessage.messageText = encryptionService.Encrypt(editMessageRequest.messageText, EncryptionService.ConversationMessageContext(foundMessage.conversationID, foundMessage.sender));
         foundMessage.edited = true;
 
         await db.SaveChangesAsync();

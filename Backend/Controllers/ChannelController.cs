@@ -213,9 +213,9 @@ public class ChannelController : ModifiedControllerBase
 
         Message newMessage = new Message();
 
-        newMessage.messageText = encryptionService.Encrypt(sendMessageRequest.messageText);
         newMessage.channelID = id;
         newMessage.sender = userId;
+        newMessage.messageText = encryptionService.Encrypt(sendMessageRequest.messageText, EncryptionService.ChannelMessageContext(id, userId));
 
         MessageReplyPreview? replyPreview = null;
 
