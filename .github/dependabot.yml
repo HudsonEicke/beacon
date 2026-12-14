@@ -4,6 +4,7 @@ version: 2
 # time to be caught; security updates skip the wait. Minor and patch updates are grouped per ecosystem, and
 # major updates come as their own PRs.
 updates:
+  # these packages share their major version with .NET, so their majors come with the .NET upgrade
   - package-ecosystem: nuget
     directory: /
     schedule:
@@ -11,6 +12,17 @@ updates:
     cooldown:
       default-days: 14
     labels: [ dependencies ]
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Npgsql*"
+        update-types: [ "version-update:semver-major" ]
     groups:
       nuget:
         applies-to: version-updates
@@ -19,6 +31,7 @@ updates:
         applies-to: security-updates
         patterns: [ "*" ]
 
+  # @types/node follows the Node version, and a TypeScript major is an upgrade of its own
   - package-ecosystem: npm
     directories: [ /Frontend, /E2E ]
     schedule:
@@ -26,6 +39,11 @@ updates:
     cooldown:
       default-days: 14
     labels: [ dependencies ]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "typescript"
+        update-types: [ "version-update:semver-major" ]
     groups:
       npm:
         applies-to: version-updates
