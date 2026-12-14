@@ -169,7 +169,19 @@ The last job, **CI passed**, always runs. It fails if any job failed or was canc
 
 The same test workflows also run on every push to `main` (Publish) and before every release (Release). See [deployment.md](deployment.md).
 
-## 5. Troubleshooting
+## 5. Dependency updates
+
+Dependabot (`.github/dependabot.yml`) checks every Monday for new versions of the NuGet and npm packages, the Docker base images, the Postgres image and the GitHub Actions, and opens pull requests for them:
+
+- Minor and patch updates come as one grouped pull request per ecosystem. Each major update gets its own pull request.
+- A version is only proposed once it has been out for 14 days, so a compromised release has time to be found and pulled first. Security updates don't wait.
+- Major updates of Node, .NET and Postgres aren't proposed. They need more than a version bump: the CI workflows and projects for Node and .NET, and a data upgrade for Postgres.
+
+Dependabot pull requests are labelled `dependencies` and go through CI like any other. Grouped minor and patch updates can usually be merged once CI passes. Read the changelog of a major update before merging it, since it may need code changes.
+
+Docker images are pinned by digest (`node:24-slim@sha256:…`), so a build always uses the exact image that was tested, and Dependabot proposes the new digest when the image is updated. Packages are restored from the lock files (`packages.lock.json`, `package-lock.json`), both in CI and in the Dockerfiles. After changing a package, commit the updated lock file.
+
+## 6. Troubleshooting
 
 - **Backend integration tests fail with a Docker error:** Docker isn't running, or your user can't reach it. Unit tests still run with `--filter-namespace Backend.Tests.Unit`.
 - **E2E tests fail straight away with "wasn't ready after 120s":** the stack isn't up, or something else is using port 80. Check with `docker compose -f compose.yaml -f E2E/compose.e2e.yaml ps` and `... logs`.

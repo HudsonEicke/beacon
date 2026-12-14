@@ -1,0 +1,82 @@
+version: 2
+
+# Weekly version updates. A new version is only proposed once it's 14 days old, so a compromised release has
+# time to be caught; security updates skip the wait. Minor and patch updates are grouped per ecosystem, and
+# major updates come as their own PRs.
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels: [ dependencies ]
+    groups:
+      nuget:
+        applies-to: version-updates
+        update-types: [ minor, patch ]
+      nuget-security:
+        applies-to: security-updates
+        patterns: [ "*" ]
+
+  - package-ecosystem: npm
+    directories: [ /Frontend, /E2E ]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels: [ dependencies ]
+    groups:
+      npm:
+        applies-to: version-updates
+        update-types: [ minor, patch ]
+      npm-security:
+        applies-to: security-updates
+        patterns: [ "*" ]
+
+  # a new Node or .NET major also needs the CI workflows and the projects changing, so it's done by hand
+  - package-ecosystem: docker
+    directories: [ /Backend, /Frontend ]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels: [ dependencies ]
+    ignore:
+      - dependency-name: node
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: dotnet/sdk
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: dotnet/aspnet
+        update-types: [ "version-update:semver-major" ]
+    groups:
+      docker:
+        applies-to: version-updates
+        update-types: [ minor, patch ]
+      docker-security:
+        applies-to: security-updates
+        patterns: [ "*" ]
+
+  # a new Postgres major can't read the old one's data without an upgrade, so it's done by hand
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels: [ dependencies ]
+    ignore:
+      - dependency-name: postgres
+        update-types: [ "version-update:semver-major" ]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels: [ dependencies ]
+    groups:
+      github-actions:
+        applies-to: version-updates
+        update-types: [ minor, patch ]
