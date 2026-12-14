@@ -103,29 +103,16 @@ jobs:
     - name: Build images
       run: BEACON_VERSION="$VERSION" APP_VERSION="$VERSION" docker compose build api web
 
-    # X.Y.Z never moves; X.Y, X and latest follow the newest release. No X tag while X is 0, where every minor version can break things.
+    # only X.Y.Z for now: the attestations need the image in the registry, and the tags that follow the newest release
+    # move at the end, so a failed step can't leave latest on an image that was never released
     - name: Push images
-      run: |
-        BEACON_VERSION="$VERSION" docker compose push api web
-
-        major="${VERSION%%.*}"
-        tags=("${VERSION%.*}" latest)
-        if [[ "$major" != 0 ]]; then
-          tags+=("$major")
-        fi
-
-        for service in api web; do
-          image="ghcr.io/hudsoneicke/beacon-$service"
-          for tag in "${tags[@]}"; do
-            docker tag "$image:$VERSION" "$image:$tag"
-            docker push "$image:$tag"
-          done
-        done
+      run: BEACON_VERSION="$VERSION" docker compose push api web
 
     # the exact images that were pushed, by digest, for the SBOMs and attestations
     - name: Get image digests
       id: digests
       run: |
+        mkdir -p release-files
         for service in api web; do
           image="$(docker image inspect --format '{{index .RepoDigests 0}}' "ghcr.io/hudsoneicke/beacon-$service:$VERSION")"
           echo "$service=${image#*@}" >> "$GITHUB_OUTPUT"
@@ -203,6 +190,23 @@ jobs:
         path: release-files/
         if-no-files-found: error
         retention-days: 7
+
+    # X.Y.Z never moves; X.Y, X and latest follow the newest release. No X tag while X is 0, where every minor version can break things.
+    - name: Move the release tags
+      run: |
+        major="${VERSION%%.*}"
+        tags=("${VERSION%.*}" latest)
+        if [[ "$major" != 0 ]]; then
+          tags+=("$major")
+        fi
+
+        for service in api web; do
+          image="ghcr.io/hudsoneicke/beacon-$service"
+          for tag in "${tags[@]}"; do
+            docker tag "$image:$VERSION" "$image:$tag"
+            docker push "$image:$tag"
+          done
+        done
 
     - name: Log out
       if: always()
