@@ -35,7 +35,7 @@ describe('RegisterForm', () =>
         {
             registerBodies.push(await request.json());
 
-            return HttpResponse.json({ success: true, message: '', accessToken: 'access', refreshToken: 'refresh' });
+            return HttpResponse.json({ success: true, message: '', accessToken: 'access' });
         }));
         const { user } = renderRegisterPage();
 

@@ -1,51 +1,37 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
-import { login as loginRequest, register as registerRequest } from '@/services/authService';
+import { isAxiosError } from 'axios';
+import { login as loginRequest, register as registerRequest, logout as logoutRequest } from '@/services/authService';
+import { refreshAccessToken } from '@/services/api';
 import { getApiError } from '@/lib/utils';
 import type { LoginRequest, RegisterRequest } from '@/types';
 
-const ACCESS_TOKEN_KEY = 'accessToken';
-const REFRESH_TOKEN_KEY = 'refreshToken';
-
-const persistTokens = (accessToken: string, refreshToken: string) => {
-    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-};
-
-const clearPersistedTokens = () => {
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-};
+export type SessionStatus = 'checking' | 'authenticated' | 'anonymous';
 
 interface AuthState
 {
     accessToken: string | null;
-    refreshToken: string | null;
-    isAuthenticated: boolean;
+    session: SessionStatus;
     status: 'idle' | 'loading' | 'succeeded' | 'failed';
     error: string | null;
 }
 
-const storedAccessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
-const storedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-
 const initialState: AuthState = {
-    accessToken: storedAccessToken,
-    refreshToken: storedRefreshToken,
-    isAuthenticated: !!storedRefreshToken,
+    accessToken: null,
+    session: 'checking',
     status: 'idle',
     error: null
 };
 
 export const login = createAsyncThunk<
-    { accessToken: string; refreshToken: string },
+    string,
     LoginRequest,
     { rejectValue: string }
 >('auth/login', async (request, { rejectWithValue }) => {
     try
     {
-        const { accessToken, refreshToken } = await loginRequest(request);
-        return { accessToken, refreshToken };
+        const { accessToken } = await loginRequest(request);
+        return accessToken;
     }
     catch (err)
     {
@@ -54,14 +40,14 @@ export const login = createAsyncThunk<
 });
 
 export const register = createAsyncThunk<
-    { accessToken: string; refreshToken: string },
+    string,
     RegisterRequest,
     { rejectValue: string }
 >('auth/register', async (request, { rejectWithValue }) => {
     try
     {
-        const { accessToken, refreshToken } = await registerRequest(request);
-        return { accessToken, refreshToken };
+        const { accessToken } = await registerRequest(request);
+        return accessToken;
     }
     catch (err)
     {
@@ -69,35 +55,64 @@ export const register = createAsyncThunk<
     }
 });
 
+export const restoreSession = createAsyncThunk('auth/restoreSession', async (_, { dispatch }) => {
+    try
+    {
+        await refreshAccessToken();
+    }
+    catch (error)
+    {
+        if (isAxiosError(error) && error.response?.status === 401)
+        {
+            dispatch(clearTokens());
+        }
+
+        throw error;
+    }
+});
+
+export const logout = createAsyncThunk('auth/logout', async (_, { dispatch }) => {
+    try
+    {
+        await logoutRequest();
+    }
+    catch
+    {
+        // the server-side session then just expires on its own
+    }
+    finally
+    {
+        dispatch(clearTokens());
+    }
+});
+
 const authSlice = createSlice({
     name: 'auth',
     initialState,
     reducers: {
-        setTokens: (state, action: PayloadAction<{ accessToken: string; refreshToken: string}>) => {
-            state.accessToken = action.payload.accessToken;
-            state.refreshToken = action.payload.refreshToken;
-            state.isAuthenticated = true;
-            persistTokens(action.payload.accessToken, action.payload.refreshToken);
+        setAccessToken: (state, action: PayloadAction<string>) => {
+            state.accessToken = action.payload;
+            state.session = 'authenticated';
         },
         clearTokens: (state) => {
             state.accessToken = null;
-            state.refreshToken = null;
-            state.isAuthenticated = false;
-            clearPersistedTokens();
+            state.session = 'anonymous';
         }
     },
     extraReducers: (builder) => {
         builder
+            .addCase(restoreSession.rejected, (state) => {
+                state.accessToken = null;
+                state.session = 'anonymous';
+            })
             .addCase(login.pending, (state) => {
                 state.status = 'loading';
                 state.error = null;
             })
             .addCase(login.fulfilled, (state, action) => {
                 state.status = 'succeeded';
-                state.accessToken = action.payload.accessToken;
-                state.refreshToken = action.payload.refreshToken;
-                state.isAuthenticated = true;
-                persistTokens(action.payload.accessToken, action.payload.refreshToken);
+                state.accessToken = action.payload;
+                state.session = 'authenticated';
             })
             .addCase(login.rejected, (state, action) => {
                 state.status = 'failed';
@@ -109,10 +124,8 @@ const authSlice = createSlice({
             })
             .addCase(register.fulfilled, (state, action) => {
                 state.status = 'succeeded';
-                state.accessToken = action.payload.accessToken;
-                state.refreshToken = action.payload.refreshToken;
-                state.isAuthenticated = true;
-                persistTokens(action.payload.accessToken, action.payload.refreshToken);
+                state.accessToken = action.payload;
+                state.session = 'authenticated';
             })
             .addCase(register.rejected, (state, action) => {
                 state.status = 'failed';
@@ -121,5 +134,5 @@ const authSlice = createSlice({
     }
 });
 
-export const { setTokens, clearTokens } = authSlice.actions;
+export const { setAccessToken, clearTokens } = authSlice.actions;
 export default authSlice.reducer;

@@ -34,7 +34,7 @@ describe('LoginForm', () =>
         {
             loginBodies.push(await request.json());
 
-            return HttpResponse.json({ success: true, message: '', accessToken: 'access', refreshToken: 'refresh' });
+            return HttpResponse.json({ success: true, message: '', accessToken: 'access' });
         }));
         const { user, store } = renderLoginPage();
 
@@ -44,7 +44,7 @@ describe('LoginForm', () =>
 
         expect(await screen.findByText('Home page')).toBeInTheDocument();
         expect(loginBodies).toEqual([{ username: 'alice', password: 'password123' }]);
-        expect(store.getState().auth.isAuthenticated).toBe(true);
+        expect(store.getState().auth.session).toBe('authenticated');
     });
 
     it('shows an error and stays on the page when the login is refused', async () =>

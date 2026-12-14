@@ -30,6 +30,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddOptions<CleanupSettings>().Bind(builder.Configuration.GetSection("CleanupSettings")).ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<RateLimitSettings>().Bind(builder.Configuration.GetSection("RateLimitSettings")).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddOptions<AuthCookieSettings>().Bind(builder.Configuration.GetSection("AuthCookieSettings")).ValidateDataAnnotations().ValidateOnStart();
 
 string[] allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? [];
 

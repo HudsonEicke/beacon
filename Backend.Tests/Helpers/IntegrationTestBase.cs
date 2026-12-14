@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Messaging_App.Configuration;
 using Messaging_App.Data;
+using Messaging_App.Filters;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace Backend.Tests.Helpers;
 
@@ -18,8 +23,23 @@ public abstract class IntegrationTestBase : IClassFixture<TestWebApplicationFact
     protected IntegrationTestBase(TestWebApplicationFactory factory)
     {
         this.factory = factory;
-        client = factory.CreateClient();
+        client = CreateClient();
     }
+
+    // cookies aren't kept between requests, so each test passes its session's refresh token explicitly; the frontend always sends the CSRF header
+    protected HttpClient CreateClient(string baseAddress = "http://localhost", bool sendRequestedWithHeader = true)
+    {
+        HttpClient newClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(baseAddress), HandleCookies = false });
+
+        if (sendRequestedWithHeader)
+        {
+            newClient.DefaultRequestHeaders.Add(HeaderNames.XRequestedWith, RequireRequestedWithHeaderAttribute.HeaderValue);
+        }
+
+        return newClient;
+    }
+
+    protected string RefreshCookieName => factory.Services.GetRequiredService<IOptions<AuthCookieSettings>>().Value.Name;
 
     protected static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -78,8 +98,65 @@ public abstract class IntegrationTestBase : IClassFixture<TestWebApplicationFact
         return await work(db);
     }
 
+    //AUTH
+    protected SetCookieHeaderValue? FindRefreshCookie(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues(HeaderNames.SetCookie, out IEnumerable<string>? setCookieHeaders))
+        {
+            return null;
+        }
+
+        IList<SetCookieHeaderValue> cookies = SetCookieHeaderValue.ParseList(setCookieHeaders.ToList());
+
+        return cookies.SingleOrDefault(cookie => cookie.Name.Value == RefreshCookieName);
+    }
+
+    // the server escapes the cookie value, so it's unescaped here to get the token itself
+    protected string GetRefreshToken(HttpResponseMessage response)
+    {
+        SetCookieHeaderValue? cookie = FindRefreshCookie(response);
+        Assert.NotNull(cookie);
+
+        return Uri.UnescapeDataString(cookie.Value.Value!);
+    }
+
+    protected async Task<TestSession> ReadSession(HttpResponseMessage response)
+    {
+        await AssertSuccess(response);
+
+        AuthResult? result = await response.Content.ReadFromJsonAsync<AuthResult>(CancellationToken);
+        Assert.NotNull(result);
+
+        return new TestSession { accessToken = result.accessToken, refreshToken = GetRefreshToken(response) };
+    }
+
+    protected HttpRequestMessage CreateCookieRequest(string url, string refreshToken)
+    {
+        HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.Add(HeaderNames.Cookie, $"{RefreshCookieName}={Uri.EscapeDataString(refreshToken)}");
+
+        return request;
+    }
+
+    protected async Task<HttpResponseMessage> PostRefresh(string refreshToken)
+    {
+        return await client.SendAsync(CreateCookieRequest("/auth/refresh", refreshToken), CancellationToken);
+    }
+
+    protected async Task<HttpResponseMessage> PostLogout(string refreshToken)
+    {
+        return await client.SendAsync(CreateCookieRequest("/auth/logout", refreshToken), CancellationToken);
+    }
+
+    protected async Task<TestSession> LoginSession(string username)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync("/auth/login", new LoginRequest { username = username, password = TestPassword }, CancellationToken);
+
+        return await ReadSession(response);
+    }
+
     //USERS
-    protected async Task<AuthResult> Register(string username)
+    protected async Task<TestSession> Register(string username)
     {
         RegisterRequest request = new RegisterRequest
         {
@@ -89,12 +166,8 @@ public abstract class IntegrationTestBase : IClassFixture<TestWebApplicationFact
         };
 
         HttpResponseMessage response = await client.PostAsJsonAsync("/auth/register", request, CancellationToken);
-        await AssertSuccess(response);
 
-        AuthResult? result = await response.Content.ReadFromJsonAsync<AuthResult>(CancellationToken);
-        Assert.NotNull(result);
-
-        return result;
+        return await ReadSession(response);
     }
 
     protected async Task<string> RegisterAndGetToken(string username, string email)

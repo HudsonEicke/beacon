@@ -3,9 +3,14 @@ import { useAuth } from '@/hooks/useAuth';
 
 const GuestRoute = () =>
 {
-    const { isAuthenticated } = useAuth();
+    const { session } = useAuth();
 
-    return isAuthenticated ? <Navigate to="/channels/@me" /> : <Outlet />;
+    if (session === 'checking')
+    {
+        return null;
+    }
+
+    return session === 'authenticated' ? <Navigate to="/channels/@me" /> : <Outlet />;
 };
 
 export default GuestRoute;

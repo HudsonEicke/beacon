@@ -92,8 +92,7 @@ export const makeInvite = (overrides: Partial<InviteResponse> = {}): InviteRespo
 
 export const makeAuthState = (overrides: Partial<RootState['auth']> = {}): RootState['auth'] => ({
     accessToken: 'access-token',
-    refreshToken: 'refresh-token',
-    isAuthenticated: true,
+    session: 'authenticated',
     status: 'idle',
     error: null,
     ...overrides

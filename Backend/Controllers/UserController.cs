@@ -228,7 +228,7 @@ public class UserController : ModifiedControllerBase
         await db.SaveChangesAsync();
 
         //every other session is signed out, but this one gets new tokens so it stays signed in
-        AuthResult result = await authService.IssueTokens(foundUser);
+        AuthResult result = await authService.IssueTokens(foundUser, HttpContext);
         result.message = "Password updated";
 
         return Ok(result);
