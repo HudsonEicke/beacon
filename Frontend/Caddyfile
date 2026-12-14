@@ -1,6 +1,19 @@
 {$DOMAIN} {
 	encode zstd gzip
 
+	# on every response, the app's and the API's; deleting Server makes Caddy apply these after the API has answered.
+	# Radix adds <style> tags at runtime, hence 'unsafe-inline' for styles; icons and avatars are user-entered https: URLs
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
 	handle_path /api/* {
 		reverse_proxy api:8080
 	}

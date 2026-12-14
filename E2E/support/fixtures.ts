@@ -13,6 +13,7 @@ interface Fixtures
 {
     createUser: (prefix: string) => Promise<TestUser>;
     openAs: (user: TestUser, path: string) => Promise<Page>;
+    cspViolations: string[];
 }
 
 const PASSWORD = 'e2e-password-123';
@@ -21,7 +22,39 @@ const PASSWORD = 'e2e-password-123';
 export const AUTH_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 const HUB_READY_TIMEOUT_MS = 15_000;
 
+// the browser fires securitypolicyviolation whenever the Content-Security-Policy blocks something
+async function watchCspViolations(context: BrowserContext, violations: string[])
+{
+    await context.exposeBinding('reportCspViolation', (_source, violation: string) =>
+    {
+        violations.push(violation);
+    });
+    await context.addInitScript(() =>
+    {
+        document.addEventListener('securitypolicyviolation', event =>
+        {
+            const report = (window as unknown as { reportCspViolation: (violation: string) => void }).reportCspViolation;
+            report(`${event.effectiveDirective} blocked ${event.blockedURI || 'inline code'} on ${event.documentURI}`);
+        });
+    });
+}
+
 export const test = base.extend<Fixtures>({
+    // every test fails if the Content-Security-Policy blocked anything in any of its pages
+    // eslint-disable-next-line no-empty-pattern -- Playwright requires the object pattern for a fixture with no dependencies
+    cspViolations: async ({}, use) =>
+    {
+        const violations: string[] = [];
+        await use(violations);
+        expect(violations, 'Content-Security-Policy violations').toEqual([]);
+    },
+
+    context: async ({ context, cspViolations }, use) =>
+    {
+        await watchCspViolations(context, cspViolations);
+        await use(context);
+    },
+
     createUser: async ({ request }, use) =>
     {
         await use(async prefix =>
@@ -39,7 +72,7 @@ export const test = base.extend<Fixtures>({
 
     // a separate browser context per user, logged in through the context's own request client so the refresh cookie lands in
     // its cookie jar; each context gets its own session, since two sharing one refresh token would look like a stolen token
-    openAs: async ({ browser, baseURL }, use) =>
+    openAs: async ({ browser, baseURL, cspViolations }, use) =>
     {
         const contexts: BrowserContext[] = [];
 
@@ -47,6 +80,7 @@ export const test = base.extend<Fixtures>({
         {
             const context = await browser.newContext({ baseURL });
             contexts.push(context);
+            await watchCspViolations(context, cspViolations);
 
             const loginResponse = await context.request.post('/api/auth/login', { headers: AUTH_HEADERS, data: { username: user.username, password: user.password } });
             expect(loginResponse, await loginResponse.text()).toBeOK();
