@@ -4,7 +4,7 @@ Scripts and config installed on the server, for deploys and nightly backups. Not
 
 ```
 deploy/
-├── beacon-deploy.sh          # run over SSH by the Deploy workflow
+├── beacon-deploy.sh          # run over SSH by the Release workflow
 ├── beacon-deploy.sudoers
 ├── deploy.env.example
 ├── backup.sh                 # nightly database backup to R2

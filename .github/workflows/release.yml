@@ -1,0 +1,174 @@
+name: Release
+
+# started by hand from the Actions tab: Release → Run workflow, on main, with the new version
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v (for example 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+    # actions are pinned to commit SHAs so a moved tag can't change what runs
+    # full history, for the existing release tags
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    # the input goes through an environment variable, never straight into the script, so it can't inject shell code
+    - name: Check the version
+      id: version
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+          echo "::error::Releases can only be made from main, not $GITHUB_REF."
+          exit 1
+        fi
+
+        if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          echo "::error::'$VERSION' isn't a version like 1.2.3 (no v, no pre-release suffix)."
+          exit 1
+        fi
+
+        if git rev-parse --quiet --verify "refs/tags/v$VERSION" > /dev/null; then
+          echo "::error::v$VERSION has already been released."
+          exit 1
+        fi
+
+        latest="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+        if [[ -n "$latest" && "$(printf '%s\n%s\n' "${latest#v}" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+          echo "::error::$VERSION isn't newer than the latest release, $latest."
+          exit 1
+        fi
+
+        echo "Releasing v$VERSION from $GITHUB_SHA"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: check
+    uses: ./.github/workflows/backend.yml
+
+  frontend:
+    needs: check
+    uses: ./.github/workflows/frontend.yml
+
+  e2e:
+    needs: check
+    uses: ./.github/workflows/e2e.yml
+
+  # builds again rather than reusing the main build, since the version is built into the images
+  publish:
+    needs: [ check, backend, frontend, e2e ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Log in to GitHub Container Registry
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+    - name: Build images
+      run: BEACON_VERSION="$VERSION" APP_VERSION="$VERSION" docker compose build api web
+
+    # X.Y.Z never moves; X.Y, X and latest follow the newest release. No X tag while X is 0, where every minor version can break things.
+    - name: Push images
+      run: |
+        BEACON_VERSION="$VERSION" docker compose push api web
+
+        major="${VERSION%%.*}"
+        tags=("${VERSION%.*}" latest)
+        if [[ "$major" != 0 ]]; then
+          tags+=("$major")
+        fi
+
+        for service in api web; do
+          image="ghcr.io/hudsoneicke/beacon-$service"
+          for tag in "${tags[@]}"; do
+            docker tag "$image:$VERSION" "$image:$tag"
+            docker push "$image:$tag"
+          done
+        done
+
+    - name: Log out
+      if: always()
+      run: docker logout ghcr.io
+
+  # after publish, so a release never points at images that don't exist yet
+  release:
+    needs: [ check, publish ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: write
+
+    steps:
+    # creates the tag on the commit that was tested and built; notes come from merged PRs, grouped by .github/release.yml
+    - name: Create the GitHub Release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ needs.check.outputs.version }}
+      run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes --latest
+
+  deploy:
+    needs: [ check, release ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    environment:
+      name: production
+      url: https://beaconchat.org
+
+    steps:
+    # the key can only run beacon-deploy on the server, which only accepts release tags on main
+    - name: Set up SSH
+      env:
+        DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      run: |
+        install -d -m 700 ~/.ssh
+        install -m 600 /dev/null ~/.ssh/deploy_key
+        printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+        printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+    - name: Deploy
+      env:
+        DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        VERSION: ${{ needs.check.outputs.version }}
+      run: |
+        ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+          "deploy@$DEPLOY_HOST" "v$VERSION"
+
+    - name: Remove SSH key
+      if: always()
+      run: rm -f ~/.ssh/deploy_key
