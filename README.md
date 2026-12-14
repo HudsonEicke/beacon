@@ -49,6 +49,10 @@ Open http://localhost. To work on one part with hot reload instead, see the READ
 - [SSH keys](docs/ssh-keys.md): giving a computer access to the server
 - [Self-hosting](docs/self-hosting.md): server requirements, hardening, and installing by hand until the installer is ready
 
+## Security
+
+Please report vulnerabilities privately, not in public issues. [SECURITY.md](SECURITY.md) explains how to report them, what to expect, and which versions get fixes.
+
 ## License
 
 [Apache-2.0](LICENSE)
