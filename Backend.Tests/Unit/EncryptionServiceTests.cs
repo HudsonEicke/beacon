@@ -1,3 +1,4 @@
+using Backend.Tests.Helpers;
 using Messaging_App.Configuration;
 using Messaging_App.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,10 +9,6 @@ namespace Backend.Tests.Unit;
 public class EncryptionServiceTests
 {
     private const string SECRET_KEY = "test-encryption-key-32-chars-min";
-
-    // made with AES-256-CBC before AES-GCM was added, so stored messages from older versions stay readable
-    private const string LEGACY_CBC_TEXT = "AAECAwQFBgcICQoLDA0ODxKZ1qHh8SsdVoTPBDPA5vJ1Jij8faGhbVPuJ5+ARSUS";
-    private const string LEGACY_PLAIN_TEXT = "Hello from before AES-GCM";
 
     private static readonly string CHANNEL_CONTEXT = EncryptionService.ChannelMessageContext(1, 2);
 
@@ -24,23 +21,15 @@ public class EncryptionServiceTests
         return new EncryptionService(settings, NullLogger<EncryptionService>.Instance);
     }
 
-    private static string FlipLastByte(string storedText, string prefix = "")
-    {
-        byte[] payload = Convert.FromBase64String(storedText.Substring(prefix.Length));
-        payload[^1] ^= 0xFF;
-
-        return prefix + Convert.ToBase64String(payload);
-    }
-
-    //AES-GCM
+    //AES-GCM, the format since 0.2.0
     [Fact]
-    public void Decrypt_GcmText_ReturnsOriginalPlainText()
+    public void Decrypt_EncryptedText_ReturnsOriginalPlainText()
     {
         //arrange
         string original = "Hello, unit testing! 👋";
 
         //act
-        string encrypted = encryptionService.EncryptGcm(original, CHANNEL_CONTEXT);
+        string encrypted = encryptionService.Encrypt(original, CHANNEL_CONTEXT);
         string decrypted = encryptionService.Decrypt(encrypted, CHANNEL_CONTEXT);
 
         //assert
@@ -49,21 +38,21 @@ public class EncryptionServiceTests
     }
 
     [Fact]
-    public void EncryptGcm_SamePlainTextTwice_ReturnsDifferentText()
+    public void Encrypt_SamePlainTextTwice_ReturnsDifferentText()
     {
         //act
-        string encrypted1 = encryptionService.EncryptGcm("Hello", CHANNEL_CONTEXT);
-        string encrypted2 = encryptionService.EncryptGcm("Hello", CHANNEL_CONTEXT);
+        string encrypted1 = encryptionService.Encrypt("Hello", CHANNEL_CONTEXT);
+        string encrypted2 = encryptionService.Encrypt("Hello", CHANNEL_CONTEXT);
 
         //assert
         Assert.NotEqual(encrypted1, encrypted2);
     }
 
     [Fact]
-    public void EncryptGcm_EmptyText_RoundTrips()
+    public void Encrypt_EmptyText_RoundTrips()
     {
         //act
-        string encrypted = encryptionService.EncryptGcm(string.Empty, CHANNEL_CONTEXT);
+        string encrypted = encryptionService.Encrypt(string.Empty, CHANNEL_CONTEXT);
 
         //assert
         Assert.Equal(string.Empty, encryptionService.Decrypt(encrypted, CHANNEL_CONTEXT));
@@ -73,7 +62,7 @@ public class EncryptionServiceTests
     public void Decrypt_TamperedGcmText_ReturnsUnreadableText()
     {
         //arrange
-        string tampered = FlipLastByte(encryptionService.EncryptGcm("Hello", CHANNEL_CONTEXT), "v2:");
+        string tampered = LegacyEncryption.FlipLastByte(encryptionService.Encrypt("Hello", CHANNEL_CONTEXT), "v2:");
 
         //act
         string decrypted = encryptionService.Decrypt(tampered, CHANNEL_CONTEXT);
@@ -86,7 +75,7 @@ public class EncryptionServiceTests
     public void Decrypt_GcmTextWithAnotherContext_ReturnsUnreadableText()
     {
         //arrange
-        string encrypted = encryptionService.EncryptGcm("Hello", EncryptionService.ConversationMessageContext(5, 2));
+        string encrypted = encryptionService.Encrypt("Hello", EncryptionService.ConversationMessageContext(5, 2));
 
         //act
         string decrypted = encryptionService.Decrypt(encrypted, EncryptionService.ConversationMessageContext(6, 2));
@@ -99,7 +88,7 @@ public class EncryptionServiceTests
     public void Decrypt_GcmTextWithWrongKey_ReturnsUnreadableText()
     {
         //arrange
-        string encrypted = encryptionService.EncryptGcm("Hello", CHANNEL_CONTEXT);
+        string encrypted = encryptionService.Encrypt("Hello", CHANNEL_CONTEXT);
         EncryptionService otherService = CreateService("another-encryption-key-32-chars!");
 
         //act
@@ -123,6 +112,34 @@ public class EncryptionServiceTests
     }
 
     [Fact]
+    public void TryDecrypt_ReadableText_ReturnsTrueWithPlainText()
+    {
+        //arrange
+        string encrypted = encryptionService.Encrypt("Hello", CHANNEL_CONTEXT);
+
+        //act
+        bool isDecrypted = encryptionService.TryDecrypt(encrypted, CHANNEL_CONTEXT, out string plainText);
+
+        //assert
+        Assert.True(isDecrypted);
+        Assert.Equal("Hello", plainText);
+    }
+
+    [Fact]
+    public void TryDecrypt_UnreadableText_ReturnsFalse()
+    {
+        //arrange
+        string tampered = LegacyEncryption.FlipLastByte(encryptionService.Encrypt("Hello", CHANNEL_CONTEXT), "v2:");
+
+        //act
+        bool isDecrypted = encryptionService.TryDecrypt(tampered, CHANNEL_CONTEXT, out string plainText);
+
+        //assert
+        Assert.False(isDecrypted);
+        Assert.Empty(plainText);
+    }
+
+    [Fact]
     public void MessageContexts_ForChannelsAndConversations_AreDifferent()
     {
         //assert
@@ -130,47 +147,22 @@ public class EncryptionServiceTests
         Assert.NotEqual(EncryptionService.ChannelMessageContext(1, 2), EncryptionService.ChannelMessageContext(1, 3));
     }
 
-    //AES-CBC, the format before AES-GCM
+    //AES-CBC, the format before 0.2.0, which is only read
     [Fact]
     public void Decrypt_LegacyCbcText_ReturnsOriginalPlainText()
     {
         //act
-        string decrypted = encryptionService.Decrypt(LEGACY_CBC_TEXT, CHANNEL_CONTEXT);
+        string decrypted = encryptionService.Decrypt(LegacyEncryption.CBC_TEXT, CHANNEL_CONTEXT);
 
         //assert
-        Assert.Equal(LEGACY_PLAIN_TEXT, decrypted);
-    }
-
-    [Fact]
-    public void Decrypt_CbcText_ReturnsOriginalPlainText()
-    {
-        //arrange
-        string original = "Hello, unit testing!";
-
-        //act
-        string encrypted = encryptionService.Encrypt(original);
-        string decrypted = encryptionService.Decrypt(encrypted, CHANNEL_CONTEXT);
-
-        //assert
-        Assert.Equal(original, decrypted);
-    }
-
-    [Fact]
-    public void Encrypt_SamePlainTextTwice_ReturnsDifferentText()
-    {
-        //act
-        string encrypted1 = encryptionService.Encrypt("Hello, unit testing!");
-        string encrypted2 = encryptionService.Encrypt("Hello, unit testing!");
-
-        //assert
-        Assert.NotEqual(encrypted1, encrypted2);
+        Assert.Equal(LegacyEncryption.PLAIN_TEXT, decrypted);
     }
 
     [Fact]
     public void Decrypt_TamperedCbcText_ReturnsUnreadableText()
     {
         //act
-        string decrypted = encryptionService.Decrypt(FlipLastByte(LEGACY_CBC_TEXT), CHANNEL_CONTEXT);
+        string decrypted = encryptionService.Decrypt(LegacyEncryption.FlipLastByte(LegacyEncryption.CBC_TEXT), CHANNEL_CONTEXT);
 
         //assert
         Assert.Equal(EncryptionService.UNREADABLE_MESSAGE_TEXT, decrypted);

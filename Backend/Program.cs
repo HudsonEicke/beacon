@@ -111,6 +111,7 @@ builder.Services.AddSingleton<ConnectionTracker>();
 builder.Services.AddSingleton<HubGroupService>();
 builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddHostedService<DatabaseCleanupService>();
+builder.Services.AddHostedService<MessageReEncryptionService>();
 
 var app = builder.Build();
 

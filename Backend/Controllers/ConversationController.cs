@@ -691,9 +691,9 @@ public class ConversationController : ModifiedControllerBase
 
         ConversationMessage newMessage = new ConversationMessage();
 
-        newMessage.messageText = encryptionService.Encrypt(sendMessageRequest.messageText);
         newMessage.conversationID = id;
         newMessage.sender = userId;
+        newMessage.messageText = encryptionService.Encrypt(sendMessageRequest.messageText, EncryptionService.ConversationMessageContext(id, userId));
 
         MessageReplyPreview? replyPreview = null;
 

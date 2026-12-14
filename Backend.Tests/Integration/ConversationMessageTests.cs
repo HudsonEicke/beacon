@@ -219,11 +219,11 @@ public class ConversationMessageTests : IntegrationTestBase
         //assert
         ConversationMessage storedMessage = await WithDatabase(async db => await db.ConversationMessages.SingleAsync(message => message.id == messageId, TestContext.Current.CancellationToken));
         Assert.DoesNotContain("Secret", storedMessage.messageText);
+        Assert.StartsWith(EncryptionService.GCM_PREFIX, storedMessage.messageText);
         EncryptionService encryptionService = factory.Services.GetRequiredService<EncryptionService>();
         Assert.Equal("Secret plans", encryptionService.Decrypt(storedMessage.messageText, EncryptionService.ConversationMessageContext(storedMessage.conversationID, storedMessage.sender)));
     }
 
-    //AES-GCM, readable before new messages are written with it
     [Fact]
     public async Task GetConversationMessages_WithGcmStoredMessage_ReturnsDecryptedMessageAndReplyPreview()
     {
@@ -288,7 +288,7 @@ public class ConversationMessageTests : IntegrationTestBase
         await WithDatabase(async db =>
         {
             ConversationMessage message = await db.ConversationMessages.SingleAsync(storedMessage => storedMessage.id == messageId, TestContext.Current.CancellationToken);
-            message.messageText = encryptionService.EncryptGcm(plainText, context(message));
+            message.messageText = encryptionService.Encrypt(plainText, context(message));
             return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         });
     }

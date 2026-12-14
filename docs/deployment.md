@@ -52,6 +52,8 @@ In the Actions tab, open the Release run of the version you want, then **Re-run 
 
 A rollback doesn't undo migrations, so the older version runs against the newer schema. See the rules in [database-migrations.md](database-migrations.md).
 
+After 0.2.0, don't roll back further than 0.1.2: older versions can't read messages encrypted with AES-GCM. See [message encryption](self-hosting.md#8-message-encryption).
+
 ## When a release fails
 
 - **At "check":** the version was already released, isn't newer than the last release, or isn't in `X.Y.Z` form. Run it again with a valid version.
