@@ -153,13 +153,17 @@ This gets the same result as the installer will, using the prebuilt images. Do s
 ```sh
 git clone https://github.com/HudsonEicke/beacon.git ~/beacon
 cd ~/beacon
+git checkout v0.1.0    # the newest release, from https://github.com/HudsonEicke/beacon/releases
 cp .env.example .env
 chmod 600 .env
 for key in POSTGRES_PASSWORD JWT_SECRET_KEY ENCRYPTION_SECRET_KEY; do
   sed -i "s/^$key=.*/$key=$(openssl rand -hex 32)/" .env
 done
 nano .env    # set DOMAIN to your domain, without https://, e.g. chat.example.com
+echo "BEACON_VERSION=0.1.0" >> .env    # the same release, without the v
 ```
+
+`BEACON_VERSION` picks the images to run. Keep it the same as the tag you checked out, so `compose.yaml` matches the images.
 
 Save the three generated secrets in your password manager now. See [what to keep](backups.md#2-what-to-keep-in-your-password-manager).
 
@@ -176,20 +180,27 @@ The API creates the database schema on its first start, and Caddy gets the HTTPS
 curl -fsS https://<your domain>/api/health    # prints Healthy
 ```
 
-**Updating:** `latest` is the newest build of Beacon's `main` branch, since there are no versioned releases yet. Back up first, because database changes can't be undone. Then:
+**Updating:** read the [release notes](https://github.com/HudsonEicke/beacon/releases) of every version between yours and the new one, especially any **Breaking changes**. Back up first, because database changes can't be undone. Then, with the new version in place of `0.2.0`:
 
 ```sh
 cd ~/beacon
-git pull
+git fetch --tags
+git checkout v0.2.0
+sed -i 's/^BEACON_VERSION=.*/BEACON_VERSION=0.2.0/' .env
 sudo docker compose pull
 sudo docker compose up -d
+curl -fsS https://<your domain>/api/version    # prints the new version
 ```
 
-`git pull` keeps `compose.yaml` in step with the images. Database changes are applied automatically when the API starts.
+Database changes are applied automatically when the API starts.
+
+**Image tags:** each release is published as `X.Y.Z`, which never changes, and as `X.Y`, `X` (from 1.0) and `latest`, which follow the newest release. `edge` is the newest build of `main`, for testing only: it isn't a release, and the `main` checkout may not match it.
+
+To hear about new releases, including security fixes, watch the repo with **Watch → Custom → Releases**.
 
 ## 7. After installing
 
 - [ ] Open `https://<your domain>`, register an account, and send a message
 - [ ] Set up the **nightly backup** of the database (and the file volume, once you use local storage), with at least one copy kept off the server. [backups.md](backups.md) covers `deploy/backup.sh`, which uploads each dump to an rclone remote. Use an rclone crypt remote so the dumps are encrypted.
 - [ ] Test **restoring** a backup once, so you know it works ([backups.md section 3](backups.md#3-test-a-restore))
-- [ ] **Updating:** the installer will come with an update command. Until then, follow the steps in section 6.
+- [ ] **Updating:** the installer will come with an update command. Until then, follow the steps at the end of section 6.
