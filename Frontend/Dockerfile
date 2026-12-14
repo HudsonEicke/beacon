@@ -7,7 +7,8 @@ COPY ./package.json ./
 RUN npm ci
 COPY . ./
 ARG VITE_API_URL=/api
-RUN npm run build
+ARG APP_VERSION=dev
+RUN VITE_APP_VERSION="$APP_VERSION" npm run build
 
 #serve stage
 FROM caddy:2

@@ -8,6 +8,7 @@ import type { AppDispatch } from '@/store/store';
 import { changePassword, updateProfile } from '@/store/userSlice';
 import type { ApiError } from '@/lib/utils';
 import { getErrorMessage } from '@/lib/utils';
+import { APP_VERSION } from '@/lib/appVersion';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -67,6 +68,8 @@ const UserSettingsDialog = ({ user, open, onOpenChange }: UserSettingsDialogProp
                         <PasswordForm />
                     </TabsContent>
                 </Tabs>
+
+                <p className="text-center text-xs text-muted-foreground">Beacon {APP_VERSION}</p>
             </DialogContent>
         </Dialog>
     );
