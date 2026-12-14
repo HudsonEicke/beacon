@@ -51,6 +51,10 @@ Open http://localhost. To work on one part with hot reload instead, see the READ
 - [SSH keys](docs/ssh-keys.md): giving a computer access to the server
 - [Self-hosting](docs/self-hosting.md): server requirements, hardening, and installing by hand until the installer is ready
 
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report bugs, suggest features and open pull requests, including the policy on AI tools. For questions, use [Discussions](https://github.com/HudsonEicke/beacon/discussions).
+
 ## Security
 
 Please report vulnerabilities privately, not in public issues. [SECURITY.md](SECURITY.md) explains how to report them, what to expect, and which versions get fixes.

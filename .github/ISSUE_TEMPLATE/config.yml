@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/HudsonEicke/beacon/discussions/categories/q-a
+    about: Ask how to run or use Beacon in Discussions.
+  - name: Security vulnerability
+    url: https://github.com/HudsonEicke/beacon/security/advisories/new
+    about: Report it privately, never in a public issue. See SECURITY.md.
