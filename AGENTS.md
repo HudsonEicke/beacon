@@ -42,6 +42,8 @@ Backend tests run on Microsoft.Testing.Platform: filter with `--filter-class`, `
 
 ## Conventions
 
+Formatting (indentation, line endings, final newlines) follows `.editorconfig`. In C#, `var` is a build warning.
+
 - **C#:**
   - explicit types, never `var`;
   - descriptive lambda parameter names (`member => member.userID`, not `x => x.userID`);

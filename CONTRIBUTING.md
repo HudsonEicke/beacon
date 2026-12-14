@@ -45,7 +45,7 @@ You need Docker, the .NET 10 SDK and Node 24.
 
 ### Code conventions
 
-Follow the style of the code around your change. In particular:
+Follow the style of the code around your change. Formatting such as indentation and line endings is set in [.editorconfig](.editorconfig), which most editors apply automatically. In particular:
 
 - **C#:**
   - use explicit types instead of `var`;

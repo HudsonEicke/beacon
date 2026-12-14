@@ -1,0 +1,11 @@
+# every text file is stored and checked out with LF, on Windows too: shell scripts, the Caddyfile and
+# the Docker builds break with CRLF
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.woff2 binary
+
+# generated, so GitHub collapses them in pull request diffs
+package-lock.json linguist-generated=true
+packages.lock.json linguist-generated=true

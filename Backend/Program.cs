@@ -11,12 +11,12 @@ using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 
-var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() ?? throw new InvalidOperationException("JwtSettings is not configured.");
-var secretKey = Encoding.UTF8.GetBytes(jwtSettings.SecretKey);
+JwtSettings jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() ?? throw new InvalidOperationException("JwtSettings is not configured.");
+byte[] secretKey = Encoding.UTF8.GetBytes(jwtSettings.SecretKey);
 
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 builder.Services.Configure<EncryptionSettings>(builder.Configuration.GetSection("EncryptionSettings"));
@@ -67,7 +67,7 @@ builder.Services.AddAuthentication(options =>
     {
         OnMessageReceived = context =>
         {
-            var token = context.Request.Query["access_token"];
+            string? token = context.Request.Query["access_token"];
             if (!string.IsNullOrEmpty(token) && context.Request.Path.StartsWithSegments("/hubs/chat"))
                 context.Token = token;
 
@@ -113,7 +113,7 @@ builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddHostedService<DatabaseCleanupService>();
 builder.Services.AddHostedService<MessageReEncryptionService>();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 app.MigrateDatabase();
 
