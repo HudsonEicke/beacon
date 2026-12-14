@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# personal instructions for Claude Code; shared ones go in AGENTS.md
+CLAUDE.local.md
+
 # the commit the server is running, written by deploy/beacon-deploy.sh
 release.env
 

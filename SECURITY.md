@@ -24,6 +24,8 @@ Please include:
 - the commit or version you tested
 - any ideas you have for fixing it
 
+If you used AI tools to find the problem or write the report, say so, and confirm the problem on a real instance yourself before sending it. Unconfirmed AI-generated reports are closed without a reply. See [AI use](CONTRIBUTING.md#ai-use).
+
 ## What to expect
 
 Beacon is maintained by one person, so these are honest limits rather than a service agreement:
