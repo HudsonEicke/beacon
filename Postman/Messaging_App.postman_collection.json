@@ -18,8 +18,7 @@
               "script": {
                 "exec": [
                   "var json = pm.response.json();\r",
-                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r",
-                  "pm.collectionVariables.set(\"refreshToken\", json.refreshToken);"
+                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r"
                 ],
                 "type": "text/javascript",
                 "packages": {},
@@ -63,8 +62,7 @@
               "script": {
                 "exec": [
                   "var json = pm.response.json();\r",
-                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r",
-                  "pm.collectionVariables.set(\"refreshToken\", json.refreshToken);"
+                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r"
                 ],
                 "type": "text/javascript",
                 "packages": {},
@@ -108,8 +106,7 @@
               "script": {
                 "exec": [
                   "var json = pm.response.json();\r",
-                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r",
-                  "pm.collectionVariables.set(\"refreshToken\", json.refreshToken);"
+                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r"
                 ],
                 "type": "text/javascript",
                 "packages": {},
@@ -123,15 +120,6 @@
             },
             "method": "POST",
             "header": [],
-            "body": {
-              "mode": "raw",
-              "raw": "{\r\n  \"refreshToken\": \"{{refreshToken}}\",\r\n  \"accessToken\": \"{{accessToken}}\"\r\n}\r\n",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
             "url": {
               "raw": "{{Messaging_App_HostAddress}}/auth/refresh",
               "host": [
@@ -141,7 +129,8 @@
                 "auth",
                 "refresh"
               ]
-            }
+            },
+            "description": "Uses the refresh token cookie that Postman kept from the last register, login, refresh or password change. Postman has one cookie jar per host, so this acts on whichever user logged in last."
           },
           "response": []
         },
@@ -153,15 +142,6 @@
             },
             "method": "POST",
             "header": [],
-            "body": {
-              "mode": "raw",
-              "raw": "{\r\n  \"refreshToken\": \"{{refreshToken}}\"\r\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
             "url": {
               "raw": "{{Messaging_App_HostAddress}}/auth/logout",
               "host": [
@@ -171,7 +151,8 @@
                 "auth",
                 "logout"
               ]
-            }
+            },
+            "description": "Uses the refresh token cookie that Postman kept from the last register, login, refresh or password change. Postman has one cookie jar per host, so this acts on whichever user logged in last."
           },
           "response": []
         }
@@ -233,8 +214,7 @@
               "script": {
                 "exec": [
                   "var json = pm.response.json();\r",
-                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r",
-                  "pm.collectionVariables.set(\"refreshToken\", json.refreshToken);"
+                  "pm.collectionVariables.set(\"accessToken\", json.accessToken);\r"
                 ],
                 "type": "text/javascript",
                 "packages": {},
@@ -1372,8 +1352,7 @@
                   "script": {
                     "exec": [
                       "var json = pm.response.json();\r",
-                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r",
-                      "pm.collectionVariables.set(\"refreshToken_B\", json.refreshToken);"
+                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r"
                     ],
                     "type": "text/javascript",
                     "packages": {},
@@ -1417,8 +1396,7 @@
                   "script": {
                     "exec": [
                       "var json = pm.response.json();\r",
-                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r",
-                      "pm.collectionVariables.set(\"refreshToken_B\", json.refreshToken);"
+                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r"
                     ],
                     "type": "text/javascript",
                     "packages": {},
@@ -1462,8 +1440,7 @@
                   "script": {
                     "exec": [
                       "var json = pm.response.json();\r",
-                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r",
-                      "pm.collectionVariables.set(\"refreshToken_B\", json.refreshToken);"
+                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r"
                     ],
                     "type": "text/javascript",
                     "packages": {},
@@ -1477,15 +1454,6 @@
                 },
                 "method": "POST",
                 "header": [],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\r\n  \"refreshToken\": \"{{refreshToken_B}}\",\r\n  \"accessToken\": \"{{accessToken_B}}\"\r\n}\r\n",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
                 "url": {
                   "raw": "{{Messaging_App_HostAddress}}/auth/refresh",
                   "host": [
@@ -1495,7 +1463,8 @@
                     "auth",
                     "refresh"
                   ]
-                }
+                },
+                "description": "Uses the refresh token cookie that Postman kept from the last register, login, refresh or password change. Postman has one cookie jar per host, so this acts on whichever user logged in last."
               },
               "response": []
             },
@@ -1507,15 +1476,6 @@
                 },
                 "method": "POST",
                 "header": [],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\r\n  \"refreshToken\": \"{{refreshToken_B}}\"\r\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
                 "url": {
                   "raw": "{{Messaging_App_HostAddress}}/auth/logout",
                   "host": [
@@ -1525,7 +1485,8 @@
                     "auth",
                     "logout"
                   ]
-                }
+                },
+                "description": "Uses the refresh token cookie that Postman kept from the last register, login, refresh or password change. Postman has one cookie jar per host, so this acts on whichever user logged in last."
               },
               "response": []
             }
@@ -1587,8 +1548,7 @@
                   "script": {
                     "exec": [
                       "var json = pm.response.json();\r",
-                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r",
-                      "pm.collectionVariables.set(\"refreshToken_B\", json.refreshToken);"
+                      "pm.collectionVariables.set(\"accessToken_B\", json.accessToken);\r"
                     ],
                     "type": "text/javascript",
                     "packages": {},
@@ -2767,7 +2727,8 @@
         "packages": {},
         "requests": {},
         "exec": [
-          ""
+          "// the API's CSRF check: every /auth request needs this header, and the app always sends it",
+          "pm.request.headers.upsert({ key: 'X-Requested-With', value: 'XMLHttpRequest' });"
         ]
       }
     },
@@ -2793,15 +2754,7 @@
       "value": ""
     },
     {
-      "key": "refreshToken",
-      "value": ""
-    },
-    {
       "key": "accessToken_B",
-      "value": ""
-    },
-    {
-      "key": "refreshToken_B",
       "value": ""
     },
     {

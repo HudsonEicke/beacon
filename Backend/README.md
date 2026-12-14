@@ -41,11 +41,13 @@ The defaults are in `appsettings.json`. In Docker, they're overridden with envir
 | `EncryptionSettings` | Key that encrypts message text in the database. Never change it once the database has data. |
 | `CleanupSettings` | Background job that deletes expired refresh tokens and old invites |
 | `RateLimitSettings` | Request limit per IP on the auth endpoints |
+| `AuthCookieSettings` | Name and path of the HttpOnly cookie that holds the refresh token. The path must be the one the browser sees, so it's `/api/auth` behind Caddy. |
 | `AllowedOrigins` | CORS origins, for the Vite dev server. Not needed behind Caddy, where everything comes from one origin. |
 
 ## Endpoints
 
 - **REST:** `/auth`, `/users`, `/servers`, `/channels`, `/messages`, `/conversations`, `/conversation-messages`, `/friends`, `/invites`. In Docker, Caddy serves these under `/api`.
+- **Auth:** login, register and refresh return the access token in the body and set the refresh token in an HttpOnly cookie, which `/auth/refresh` and `/auth/logout` read. Every `/auth` request needs the `X-Requested-With: XMLHttpRequest` header.
 - **SignalR hub:** `/hubs/chat`. The access token is passed in the `access_token` query string.
 - **Health check:** `/health` returns 200 when the database is reachable.
 
