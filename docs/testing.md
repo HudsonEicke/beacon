@@ -176,7 +176,7 @@ Dependabot (`.github/dependabot.yml`) checks every Monday for new versions of th
 
 - Minor and patch updates come as one grouped pull request per ecosystem. Each major update gets its own pull request.
 - A version is only proposed once it has been out for 14 days, so a compromised release has time to be found and pulled first. Security updates don't wait.
-- Major updates of Node, .NET and Postgres aren't proposed. They need more than a version bump: the CI workflows and projects for Node and .NET, and a data upgrade for Postgres. The same goes for the packages that share their major version with them: the ASP.NET Core, EF Core, `Microsoft.Extensions`, `Microsoft.Bcl` and Npgsql packages follow .NET, and `@types/node` follows Node. TypeScript majors are left out too, since each one is an upgrade of its own. Minor, patch and security updates of all of these still come through.
+- Major updates of Node, .NET and Postgres aren't proposed. They need more than a version bump: the CI workflows and projects for Node and .NET, and a data upgrade for Postgres. The same goes for the packages that share their major version with them: the ASP.NET Core, EF Core, `Microsoft.Extensions`, `Microsoft.Bcl` and Npgsql packages and the `@microsoft/signalr` client follow .NET, and `@types/node` follows Node. TypeScript majors are left out too, since each one is an upgrade of its own. Minor, patch and security updates of all of these still come through.
 
 Dependabot pull requests are labelled `dependencies` and go through CI like any other. Grouped minor and patch updates can usually be merged once CI passes. Read the changelog of a major update before merging it, since it may need code changes.
 

@@ -31,7 +31,7 @@ updates:
         applies-to: security-updates
         patterns: [ "*" ]
 
-  # @types/node follows the Node version, and a TypeScript major is an upgrade of its own
+  # @types/node follows the Node version, the SignalR client follows ASP.NET Core's, and a TypeScript major is an upgrade of its own
   - package-ecosystem: npm
     directories: [ /Frontend, /E2E ]
     schedule:
@@ -41,6 +41,8 @@ updates:
     labels: [ dependencies ]
     ignore:
       - dependency-name: "@types/node"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "@microsoft/signalr"
         update-types: [ "version-update:semver-major" ]
       - dependency-name: "typescript"
         update-types: [ "version-update:semver-major" ]
