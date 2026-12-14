@@ -3,7 +3,7 @@ import type { PayloadAction } from '@reduxjs/toolkit';
 import type { ActivityStatus, UpdateMeRequest, UpdatePasswordRequest, UserDetailedResponse, UserResponse } from '@/types';
 import type { ApiError } from '@/lib/utils';
 import { getApiError } from '@/lib/utils';
-import { clearTokens, setTokens } from './authSlice';
+import { clearTokens, setAccessToken } from './authSlice';
 import { userStatusChanged, userUpdated } from './hubEvents';
 import { getMe, updateMe, updatePassword, updateStatus } from '@/services/userService';
 
@@ -53,12 +53,12 @@ export const updateProfile = createAsyncThunk<UserResponse, UpdateMeRequest, { r
     }
 });
 
-// the backend revokes every session's refresh token, so this one switches to the new tokens it returns
+// the backend revokes every session's refresh token, then sets a new refresh cookie for this one and returns its access token
 export const changePassword = createAsyncThunk<void, UpdatePasswordRequest, { rejectValue: ApiError }>('user/changePassword', async (request, { dispatch, rejectWithValue }) => {
     try
     {
-        const { accessToken, refreshToken } = await updatePassword(request);
-        dispatch(setTokens({ accessToken, refreshToken }));
+        const { accessToken } = await updatePassword(request);
+        dispatch(setAccessToken(accessToken));
     }
     catch (error)
     {

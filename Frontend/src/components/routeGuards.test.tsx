@@ -5,8 +5,9 @@ import ProtectedRoute from './ProtectedRoute';
 import GuestRoute from './GuestRoute';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { makeAuthState } from '@/test/factories';
+import type { SessionStatus } from '@/store/authSlice';
 
-const renderApp = (route: string, isAuthenticated: boolean) => renderWithProviders(
+const renderApp = (route: string, session: SessionStatus) => renderWithProviders(
     <Routes>
         <Route element={<GuestRoute />}>
             <Route path="/login" element={<p>Login page</p>} />
@@ -18,7 +19,7 @@ const renderApp = (route: string, isAuthenticated: boolean) => renderWithProvide
     {
         route,
         preloadedState: {
-            auth: makeAuthState(isAuthenticated ? {} : { accessToken: null, refreshToken: null, isAuthenticated: false })
+            auth: makeAuthState(session === 'authenticated' ? {} : { accessToken: null, session })
         }
     }
 );
@@ -27,29 +28,36 @@ describe('route guards', () =>
 {
     it('sends a logged-out visitor from a protected page to the login page', () =>
     {
-        renderApp('/channels/@me', false);
+        renderApp('/channels/@me', 'anonymous');
 
         expect(screen.getByText('Login page')).toBeInTheDocument();
     });
 
     it('shows a protected page when logged in', () =>
     {
-        renderApp('/channels/@me', true);
+        renderApp('/channels/@me', 'authenticated');
 
         expect(screen.getByText('Home page')).toBeInTheDocument();
     });
 
     it('sends a logged-in user from the login page to the home page', () =>
     {
-        renderApp('/login', true);
+        renderApp('/login', 'authenticated');
 
         expect(screen.getByText('Home page')).toBeInTheDocument();
     });
 
     it('shows the login page when logged out', () =>
     {
-        renderApp('/login', false);
+        renderApp('/login', 'anonymous');
 
         expect(screen.getByText('Login page')).toBeInTheDocument();
+    });
+
+    it.each(['/channels/@me', '/login'])('shows nothing on %s while the session is still being checked', (route) =>
+    {
+        const { container } = renderApp(route, 'checking');
+
+        expect(container).toBeEmptyDOMElement();
     });
 });

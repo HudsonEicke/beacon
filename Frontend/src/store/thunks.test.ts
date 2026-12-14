@@ -105,11 +105,11 @@ describe('auth login', () =>
     it('stores the tokens from a successful login', async () =>
     {
         const store = setupTestStore();
-        server.use(http.post(apiUrl('/auth/login'), () => HttpResponse.json({ success: true, message: '', accessToken: 'access', refreshToken: 'refresh' })));
+        server.use(http.post(apiUrl('/auth/login'), () => HttpResponse.json({ success: true, message: '', accessToken: 'access' })));
 
         await store.dispatch(login({ username: 'alice', password: 'password' }));
 
-        expect(store.getState().auth).toMatchObject({ accessToken: 'access', refreshToken: 'refresh', isAuthenticated: true, status: 'succeeded' });
+        expect(store.getState().auth).toMatchObject({ accessToken: 'access', session: 'authenticated', status: 'succeeded' });
     });
 
     it('falls back to a generic message when the API gives none', async () =>
@@ -119,6 +119,6 @@ describe('auth login', () =>
 
         await store.dispatch(login({ username: 'alice', password: 'wrong' }));
 
-        expect(store.getState().auth).toMatchObject({ status: 'failed', error: 'Invalid username or password', isAuthenticated: false });
+        expect(store.getState().auth).toMatchObject({ status: 'failed', error: 'Invalid username or password', accessToken: null });
     });
 });

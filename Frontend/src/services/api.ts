@@ -1,13 +1,19 @@
 import axios from 'axios';
 import type { AppStore } from '@/store/store';
-import { setTokens, clearTokens } from '@/store/authSlice';
+import { setAccessToken, clearTokens } from '@/store/authSlice';
 import type { AuthResponse } from '@/types';
 import { isTokenExpiring } from '@/lib/jwt';
 
 const TOKEN_REFRESH_MARGIN_MS = 30_000;
 
+const REFRESH_LOCK_NAME = 'beacon-refresh';
+
+// withCredentials sends the refresh cookie to the API on another port in development;
+// the header is the API's CSRF check, since another site's page can't add it without passing CORS
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL,
+    withCredentials: true,
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
 });
 
 // passed in rather than imported, so the store can import the services without a circular import, and tests can use their own store
@@ -30,27 +36,27 @@ api.interceptors.request.use((config) => {
 
 let refreshPromise: Promise<string> | null = null;
 
-function refreshAccessToken(): Promise<string>
+const postRefresh = async (): Promise<string> =>
+{
+    const { data } = await api.post<AuthResponse>('/auth/refresh');
+    store.dispatch(setAccessToken(data.accessToken));
+
+    return data.accessToken;
+};
+
+// tabs share the refresh cookie, and the server rotates it on every refresh, so tabs take turns: a second tab that sent the
+// same cookie would look like a stolen token and end every session. Requests within one tab share a single refresh.
+export function refreshAccessToken(): Promise<string>
 {
     if (!refreshPromise)
     {
-        const { refreshToken, accessToken } = store.getState().auth;
+        const refresh = navigator.locks
+            ? navigator.locks.request(REFRESH_LOCK_NAME, postRefresh)
+            : postRefresh();
 
-        refreshPromise = api.post<AuthResponse>('/auth/refresh', {
-            refreshToken,
-            accessToken
-        })
-            .then(({ data }) => {
-                store.dispatch(setTokens({
-                    accessToken: data.accessToken,
-                    refreshToken: data.refreshToken
-                }));
-
-                return data.accessToken;
-            })
-            .finally(() => {
-                refreshPromise = null;
-            });
+        refreshPromise = refresh.finally(() => {
+            refreshPromise = null;
+        });
     }
 
     return refreshPromise;
@@ -86,7 +92,7 @@ api.interceptors.response.use(
     (response) => response,
     async (error) => {
         const originalRequest = error.config;
-        const isAuthEndpoint = originalRequest.url?.includes('/auth/login') || originalRequest.url?.includes('/auth/register') || originalRequest.url?.includes('/auth/refresh');
+        const isAuthEndpoint = originalRequest.url?.startsWith('/auth/');
 
         if(error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint)
         {

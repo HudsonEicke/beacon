@@ -1,5 +1,5 @@
 import api from "./api";
-import type { LoginRequest, RegisterRequest, AuthResponse, RefreshRequest, LogoutRequest } from "@/types";
+import type { LoginRequest, RegisterRequest, AuthResponse } from "@/types";
 
 export const login = async(request: LoginRequest): Promise<AuthResponse> => {
     const { data } = await api.post<AuthResponse>('/auth/login', request);
@@ -11,12 +11,8 @@ export const register = async(request: RegisterRequest): Promise<AuthResponse> =
     return data;
 };
 
-export const logout = async(request: LogoutRequest): Promise<AuthResponse> => {
-    const { data } = await api.post<AuthResponse>('/auth/logout', request);
-    return data;
-};
-
-export const refresh = async(request: RefreshRequest): Promise<AuthResponse> => {
-    const { data } = await api.post<AuthResponse>('/auth/refresh', request);
+// the refresh token goes in the HttpOnly cookie, so there's no body to send
+export const logout = async(): Promise<AuthResponse> => {
+    const { data } = await api.post<AuthResponse>('/auth/logout');
     return data;
 };

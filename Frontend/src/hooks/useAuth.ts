@@ -1,13 +1,13 @@
 import { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '@/store/store';
-import { login as loginThunk, register as registerThunk, clearTokens } from '@/store/authSlice';
+import { login as loginThunk, register as registerThunk, logout as logoutThunk } from '@/store/authSlice';
 import type { LoginRequest, RegisterRequest } from '@/types';
 
 export const useAuth = () =>
 {
     const dispatch = useDispatch<AppDispatch>();
-    const { isAuthenticated, status, error } = useSelector((state: RootState) => state.auth);
+    const { session, status, error } = useSelector((state: RootState) => state.auth);
 
     const login = useCallback(
         (credentials: LoginRequest) => dispatch(loginThunk(credentials)).unwrap(),
@@ -20,8 +20,8 @@ export const useAuth = () =>
     );
 
     const logout = useCallback(() => {
-        dispatch(clearTokens());
+        dispatch(logoutThunk());
     }, [dispatch]);
 
-    return { login, register, logout, isAuthenticated, status, error };
+    return { login, register, logout, session, status, error };
 };

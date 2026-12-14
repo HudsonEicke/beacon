@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import api, { getFreshAccessToken } from './api';
+import api, { getFreshAccessToken, refreshAccessToken } from './api';
 import { server, apiUrl } from '@/test/server';
 import { setupTestStore } from '@/test/renderWithProviders';
 import { makeAuthState, makeJwt } from '@/test/factories';
 
-const loggedInStore = (accessToken = 'old-access') => setupTestStore({ auth: makeAuthState({ accessToken, refreshToken: 'old-refresh' }) });
+const loggedInStore = (accessToken = 'old-access') => setupTestStore({ auth: makeAuthState({ accessToken }) });
 
 // /users/me answers 401 unless the request carries the token the test says is valid
 const protectedEndpoint = (validToken: string) =>
@@ -14,12 +14,13 @@ const protectedEndpoint = (validToken: string) =>
             ? HttpResponse.json({ username: 'alice' })
             : new HttpResponse(null, { status: 401 }));
 
-const refreshEndpoint = (onRefresh: (body: unknown) => void = () => undefined) =>
+// the refresh token travels in the HttpOnly cookie, which the browser adds, so the request has no body
+const refreshEndpoint = (onRefresh: (body: string) => void = () => undefined) =>
     http.post(apiUrl('/auth/refresh'), async ({ request }) =>
     {
-        onRefresh(await request.json());
+        onRefresh(await request.text());
 
-        return HttpResponse.json({ success: true, message: '', accessToken: 'new-access', refreshToken: 'new-refresh' });
+        return HttpResponse.json({ success: true, message: '', accessToken: 'new-access' });
     });
 
 describe('api client', () =>
@@ -34,18 +35,34 @@ describe('api client', () =>
         expect(data).toEqual({ username: 'alice' });
     });
 
-    it('refreshes the token on a 401, saves it and retries the request', async () =>
+    it('sends the CSRF header the API requires', async () =>
+    {
+        loggedInStore();
+        const requestedWithHeaders: (string | null)[] = [];
+        server.use(http.post(apiUrl('/auth/logout'), ({ request }) =>
+        {
+            requestedWithHeaders.push(request.headers.get('X-Requested-With'));
+
+            return HttpResponse.json({ success: true, message: '', accessToken: '' });
+        }));
+
+        await api.post('/auth/logout');
+
+        expect(requestedWithHeaders).toEqual(['XMLHttpRequest']);
+    });
+
+    it('refreshes the token on a 401, keeps it in memory and retries the request', async () =>
     {
         const store = loggedInStore();
-        const refreshBodies: unknown[] = [];
+        const refreshBodies: string[] = [];
         server.use(protectedEndpoint('new-access'), refreshEndpoint(body => refreshBodies.push(body)));
 
         const { data } = await api.get('/users/me');
 
         expect(data).toEqual({ username: 'alice' });
-        expect(refreshBodies).toEqual([{ refreshToken: 'old-refresh', accessToken: 'old-access' }]);
-        expect(store.getState().auth).toMatchObject({ accessToken: 'new-access', refreshToken: 'new-refresh' });
-        expect(localStorage.getItem('accessToken')).toBe('new-access');
+        expect(refreshBodies).toEqual(['']);
+        expect(store.getState().auth).toMatchObject({ accessToken: 'new-access', session: 'authenticated' });
+        expect(localStorage.length).toBe(0);
     });
 
     it('refreshes only once when several requests get a 401 together', async () =>
@@ -81,7 +98,7 @@ describe('api client', () =>
 
         await expect(api.get('/users/me')).rejects.toMatchObject({ response: { status: 401 } });
 
-        expect(store.getState().auth).toMatchObject({ accessToken: null, refreshToken: null, isAuthenticated: false });
+        expect(store.getState().auth).toMatchObject({ accessToken: null, session: 'anonymous' });
     });
 
     it('only retries a request once', async () =>
@@ -96,7 +113,7 @@ describe('api client', () =>
         expect(store.getState().auth.accessToken).toBe('new-access');
     });
 
-    it.each(['/auth/login', '/auth/register'])('does not refresh when %s returns a 401', async (path) =>
+    it.each(['/auth/login', '/auth/register', '/auth/logout'])('does not refresh when %s returns a 401', async (path) =>
     {
         const store = loggedInStore();
         let refreshCount = 0;
@@ -105,7 +122,7 @@ describe('api client', () =>
         await expect(api.post(path, {})).rejects.toMatchObject({ response: { status: 401 } });
 
         expect(refreshCount).toBe(0);
-        expect(store.getState().auth.isAuthenticated).toBe(true);
+        expect(store.getState().auth.session).toBe('authenticated');
     });
 });
 
@@ -137,7 +154,7 @@ describe('getFreshAccessToken', () =>
 
         await expect(getFreshAccessToken()).rejects.toBeDefined();
 
-        expect(store.getState().auth.isAuthenticated).toBe(false);
+        expect(store.getState().auth.session).toBe('anonymous');
     });
 
     it('stays logged in after a network error so the hub can retry', async () =>
@@ -147,6 +164,24 @@ describe('getFreshAccessToken', () =>
 
         await expect(getFreshAccessToken()).rejects.toBeDefined();
 
-        expect(store.getState().auth.isAuthenticated).toBe(true);
+        expect(store.getState().auth.session).toBe('authenticated');
+    });
+});
+
+describe('refreshAccessToken', () =>
+{
+    afterEach(() => vi.unstubAllGlobals());
+
+    // jsdom has no Web Locks, so this stands in for the browser's
+    it('runs the refresh inside the cross-tab lock when the browser has one', async () =>
+    {
+        const lockNames: string[] = [];
+        vi.stubGlobal('navigator', { ...navigator, locks: { request: (name: string, callback: () => Promise<string>) => { lockNames.push(name); return callback(); } } });
+        loggedInStore();
+        server.use(refreshEndpoint());
+
+        await expect(refreshAccessToken()).resolves.toBe('new-access');
+
+        expect(lockNames).toEqual(['beacon-refresh']);
     });
 });
