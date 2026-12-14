@@ -217,10 +217,80 @@ public class ConversationMessageTests : IntegrationTestBase
         long messageId = await SendConversationMessage(tokenA, conversationId, "Secret plans");
 
         //assert
-        string storedText = await WithDatabase(async db => (await db.ConversationMessages.SingleAsync(message => message.id == messageId, TestContext.Current.CancellationToken)).messageText);
-        Assert.DoesNotContain("Secret", storedText);
+        ConversationMessage storedMessage = await WithDatabase(async db => await db.ConversationMessages.SingleAsync(message => message.id == messageId, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("Secret", storedMessage.messageText);
         EncryptionService encryptionService = factory.Services.GetRequiredService<EncryptionService>();
-        Assert.Equal("Secret plans", encryptionService.Decrypt(storedText));
+        Assert.Equal("Secret plans", encryptionService.Decrypt(storedMessage.messageText, EncryptionService.ConversationMessageContext(storedMessage.conversationID, storedMessage.sender)));
+    }
+
+    //AES-GCM, readable before new messages are written with it
+    [Fact]
+    public async Task GetConversationMessages_WithGcmStoredMessage_ReturnsDecryptedMessageAndReplyPreview()
+    {
+        //arrange
+        (string tokenA, _, long conversationId) = await CreateDmConversation("cmgcmread", "cmgcmreadb");
+        long originalMessageId = await SendConversationMessage(tokenA, conversationId, "placeholder");
+        await client.SendAsync(CreateRequest(HttpMethod.Post, $"/conversations/{conversationId}/messages", tokenA, new SendMessageRequest { messageText = "Reply", replyToID = originalMessageId }), TestContext.Current.CancellationToken);
+        await StoreGcmText(originalMessageId, "Stored with AES-GCM", message => EncryptionService.ConversationMessageContext(message.conversationID, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Get, $"/conversations/{conversationId}/messages", tokenA), TestContext.Current.CancellationToken);
+        List<MessageResult>? result = await response.Content.ReadFromJsonAsync<List<MessageResult>>(TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal("Stored with AES-GCM", result.Single(message => message.id == originalMessageId).messageText);
+        MessageResult reply = result.Single(message => message.messageText == "Reply");
+        Assert.NotNull(reply.replyTo);
+        Assert.Equal("Stored with AES-GCM", reply.replyTo.messageText);
+    }
+
+    [Fact]
+    public async Task GetConversationMessages_WithMessageMovedFromAnotherConversation_ReturnsUnreadableTextAndOtherMessages()
+    {
+        //arrange
+        (string tokenA, _, long conversationId) = await CreateDmConversation("cmgcmmoved", "cmgcmmovedb");
+        long movedMessageId = await SendConversationMessage(tokenA, conversationId, "placeholder");
+        await SendConversationMessage(tokenA, conversationId, "Still readable");
+        await StoreGcmText(movedMessageId, "From another conversation", message => EncryptionService.ConversationMessageContext(message.conversationID + 1, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Get, $"/conversations/{conversationId}/messages", tokenA), TestContext.Current.CancellationToken);
+        List<MessageResult>? result = await response.Content.ReadFromJsonAsync<List<MessageResult>>(TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal(EncryptionService.UNREADABLE_MESSAGE_TEXT, result.Single(message => message.id == movedMessageId).messageText);
+        Assert.Contains(result, message => message.messageText == "Still readable");
+    }
+
+    [Fact]
+    public async Task EditConversationMessage_GcmStoredWithSameText_ReturnsUnprocessableEntity()
+    {
+        //arrange
+        (string tokenA, _, long conversationId) = await CreateDmConversation("cmgcmedit", "cmgcmeditb");
+        long messageId = await SendConversationMessage(tokenA, conversationId, "placeholder");
+        await StoreGcmText(messageId, "Same text", message => EncryptionService.ConversationMessageContext(message.conversationID, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Patch, $"/conversation-messages/{messageId}", tokenA, new EditMessageRequest { messageText = "Same text" }), TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    private async Task StoreGcmText(long messageId, string plainText, Func<ConversationMessage, string> context)
+    {
+        EncryptionService encryptionService = factory.Services.GetRequiredService<EncryptionService>();
+
+        await WithDatabase(async db =>
+        {
+            ConversationMessage message = await db.ConversationMessages.SingleAsync(storedMessage => storedMessage.id == messageId, TestContext.Current.CancellationToken);
+            message.messageText = encryptionService.EncryptGcm(plainText, context(message));
+            return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
     }
 
     [Fact]

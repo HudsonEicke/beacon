@@ -343,11 +343,84 @@ public class MessageTests : IntegrationTestBase
         long messageId = await SendMessage(token, channelId, "Secret plans");
 
         //assert
-        string storedText = await WithDatabase(async db => (await db.Messages.SingleAsync(message => message.id == messageId, TestContext.Current.CancellationToken)).messageText);
-        Assert.NotEqual("Secret plans", storedText);
-        Assert.DoesNotContain("Secret", storedText);
+        Message storedMessage = await WithDatabase(async db => await db.Messages.SingleAsync(message => message.id == messageId, TestContext.Current.CancellationToken));
+        Assert.NotEqual("Secret plans", storedMessage.messageText);
+        Assert.DoesNotContain("Secret", storedMessage.messageText);
         EncryptionService encryptionService = factory.Services.GetRequiredService<EncryptionService>();
-        Assert.Equal("Secret plans", encryptionService.Decrypt(storedText));
+        Assert.Equal("Secret plans", encryptionService.Decrypt(storedMessage.messageText, EncryptionService.ChannelMessageContext(storedMessage.channelID, storedMessage.sender)));
+    }
+
+    //AES-GCM, readable before new messages are written with it
+    [Fact]
+    public async Task GetMessages_WithGcmStoredMessage_ReturnsDecryptedMessageAndReplyPreview()
+    {
+        //arrange
+        (string token, long serverId) = await CreateServerAndGetId("mggcmread");
+        long channelId = await CreateChannel(token, serverId, "general");
+        long originalMessageId = await SendMessage(token, channelId, "placeholder");
+        await client.SendAsync(CreateRequest(HttpMethod.Post, $"/channels/{channelId}/messages", token, new SendMessageRequest { messageText = "Reply", replyToID = originalMessageId }), TestContext.Current.CancellationToken);
+        await StoreGcmText(originalMessageId, "Stored with AES-GCM", message => EncryptionService.ChannelMessageContext(message.channelID, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Get, $"/channels/{channelId}/messages", token), TestContext.Current.CancellationToken);
+        List<MessageResult>? result = await response.Content.ReadFromJsonAsync<List<MessageResult>>(TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal("Stored with AES-GCM", result.Single(message => message.id == originalMessageId).messageText);
+        MessageResult reply = result.Single(message => message.messageText == "Reply");
+        Assert.NotNull(reply.replyTo);
+        Assert.Equal("Stored with AES-GCM", reply.replyTo.messageText);
+    }
+
+    [Fact]
+    public async Task GetMessages_WithMessageMovedFromAnotherChannel_ReturnsUnreadableTextAndOtherMessages()
+    {
+        //arrange
+        (string token, long serverId) = await CreateServerAndGetId("mggcmmoved");
+        long channelId = await CreateChannel(token, serverId, "general");
+        long movedMessageId = await SendMessage(token, channelId, "placeholder");
+        await SendMessage(token, channelId, "Still readable");
+        await StoreGcmText(movedMessageId, "From another channel", message => EncryptionService.ChannelMessageContext(message.channelID + 1, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Get, $"/channels/{channelId}/messages", token), TestContext.Current.CancellationToken);
+        List<MessageResult>? result = await response.Content.ReadFromJsonAsync<List<MessageResult>>(TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal(EncryptionService.UNREADABLE_MESSAGE_TEXT, result.Single(message => message.id == movedMessageId).messageText);
+        Assert.Contains(result, message => message.messageText == "Still readable");
+    }
+
+    [Fact]
+    public async Task EditMessage_GcmStoredWithSameText_ReturnsUnprocessableEntity()
+    {
+        //arrange
+        (string token, long serverId) = await CreateServerAndGetId("mggcmedit");
+        long channelId = await CreateChannel(token, serverId, "general");
+        long messageId = await SendMessage(token, channelId, "placeholder");
+        await StoreGcmText(messageId, "Same text", message => EncryptionService.ChannelMessageContext(message.channelID, message.sender));
+
+        //act
+        HttpResponseMessage response = await client.SendAsync(CreateRequest(HttpMethod.Patch, $"/messages/{messageId}", token, new EditMessageRequest { messageText = "Same text" }), TestContext.Current.CancellationToken);
+
+        //assert
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    private async Task StoreGcmText(long messageId, string plainText, Func<Message, string> context)
+    {
+        EncryptionService encryptionService = factory.Services.GetRequiredService<EncryptionService>();
+
+        await WithDatabase(async db =>
+        {
+            Message message = await db.Messages.SingleAsync(storedMessage => storedMessage.id == messageId, TestContext.Current.CancellationToken);
+            message.messageText = encryptionService.EncryptGcm(plainText, context(message));
+            return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
     }
 
     [Fact]

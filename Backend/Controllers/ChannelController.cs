@@ -153,18 +153,18 @@ public class ChannelController : ModifiedControllerBase
             messageQuery = messageQuery.Where(message => message.id < before);
         }
 
-        List<MessageResult> results = await messageQuery.OrderByDescending(message => message.id).Take(MESSAGEGRABAMOUNT).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageResult{id = message.id, messageText = encryptionService.Decrypt(message.messageText), senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl, edited = message.edited, timeSent = message.timeSent, isReply = message.isReply, replyToID = message.replyToID}).ToListAsync();
+        List<MessageResult> results = await messageQuery.OrderByDescending(message => message.id).Take(MESSAGEGRABAMOUNT).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageResult{id = message.id, messageText = encryptionService.Decrypt(message.messageText, EncryptionService.ChannelMessageContext(message.channelID, message.sender)), senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl, edited = message.edited, timeSent = message.timeSent, isReply = message.isReply, replyToID = message.replyToID}).ToListAsync();
 
         List<long> replyIds = results.Where(result => result.replyToID != null).Select(result => result.replyToID!.Value).Distinct().ToList();
 
-        //decrypting can't run in the database, so the originals are loaded in a second query
+        //the messages being replied to may not be in this page, so they're loaded in a second query
         if (replyIds.Count > 0)
         {
-            List<MessageReplyPreview> previews = await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.id)).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageReplyPreview{id = message.id, messageText = message.messageText, senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl}).ToListAsync();
+            List<MessageReplyPreview> previews = await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.id)).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageReplyPreview{id = message.id, messageText = encryptionService.Decrypt(message.messageText, EncryptionService.ChannelMessageContext(message.channelID, message.sender)), senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl}).ToListAsync();
 
             foreach (MessageReplyPreview preview in previews)
             {
-                preview.messageText = ShortenReplyPreview(encryptionService.Decrypt(preview.messageText));
+                preview.messageText = ShortenReplyPreview(preview.messageText);
             }
 
             Dictionary<long, MessageReplyPreview> previewsById = previews.ToDictionary(preview => preview.id);
@@ -223,14 +223,14 @@ public class ChannelController : ModifiedControllerBase
         if(sendMessageRequest.replyToID != null)
         {
             //makes sure message is apart of the server
-            replyPreview = await db.Messages.AsNoTracking().Where(message => message.id == sendMessageRequest.replyToID && message.channelID == id).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageReplyPreview{id = message.id, messageText = message.messageText, senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl}).FirstOrDefaultAsync();
+            replyPreview = await db.Messages.AsNoTracking().Where(message => message.id == sendMessageRequest.replyToID && message.channelID == id).Join(db.Users, message => message.sender, user => user.id, (message, user) => new MessageReplyPreview{id = message.id, messageText = encryptionService.Decrypt(message.messageText, EncryptionService.ChannelMessageContext(message.channelID, message.sender)), senderUsername = user.username, senderDisplayName = user.displayName, senderProfileImageUrl = user.profileImageUrl}).FirstOrDefaultAsync();
 
             if(replyPreview == null)
             {
                 return BadRequest("Reply target message not found");
             }
 
-            replyPreview.messageText = ShortenReplyPreview(encryptionService.Decrypt(replyPreview.messageText));
+            replyPreview.messageText = ShortenReplyPreview(replyPreview.messageText);
             newMessage.replyToID = sendMessageRequest.replyToID;
             newMessage.isReply = true;
         }

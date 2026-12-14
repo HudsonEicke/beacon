@@ -52,7 +52,7 @@ public class ConversationMessageController : ModifiedControllerBase
         }
 
         //checks if the message is the same already
-        if(encryptionService.Decrypt(foundMessage.messageText) == editMessageRequest.messageText)
+        if(encryptionService.Decrypt(foundMessage.messageText, EncryptionService.ConversationMessageContext(foundMessage.conversationID, foundMessage.sender)) == editMessageRequest.messageText)
         {
             return UnprocessableEntity("Message text is the same as the current message");
         }
