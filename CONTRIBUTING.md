@@ -70,7 +70,7 @@ You may use AI tools such as GitHub Copilot, Claude or ChatGPT, under these rule
 
 - **Disclose it.** Every pull request says whether AI tools were used, and which ones. The pull request template has a section for this.
 - **You're responsible for every line.** Read, understand and test everything you submit, and be ready to explain any part of it in review. "The AI wrote it" isn't an answer to a review question.
-- **Issues and reports too.** If an AI tool helped write a bug report, feature request or security report, say so, and check it against the real app yourself before sending it. Reports that are clearly unchecked AI output, such as a bug in code that doesn't exist, will be closed without a reply.
+- **Bug and security reports too.** If an AI tool helped write a bug report or security report, say so, and check it against the real app yourself before sending it. Reports that are clearly unchecked AI output, such as a bug in code that doesn't exist, will be closed without a reply.
 
 Coding agents pick up the project's rules from [AGENTS.md](AGENTS.md). Claude Code reads it through `CLAUDE.md`. Personal instructions belong in a `CLAUDE.local.md`, which git ignores.
 
