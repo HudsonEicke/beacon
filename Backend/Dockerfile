@@ -9,7 +9,7 @@ ARG APP_VERSION=dev
 RUN dotnet publish -c Release -o /app/publish --no-restore /p:UseAppHost=false "/p:InformationalVersion=$APP_VERSION"
 
 #asp.net runtime stage
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:a84a78a01d38f9fe54058562a507c0fc24f9193625a4d3df124755a985d14d72
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e83845da0084bbd5e7ec2caf16a003804bfe8758096e83bb6490e3b4081f432b
 WORKDIR /app
 COPY --from=build /app/publish ./
 USER $APP_UID
